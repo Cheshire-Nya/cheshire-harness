@@ -1,0 +1,13 @@
+/target
+Cargo.lock.bak
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.log
+config/local*.toml
+config/agent.toml
+config/*.local.toml
+config/private*.toml
+.env
+.env.*

@@ -1,0 +1,2402 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-mode="dark">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Cheshire Harness · 调试与运维控制台</title>
+<style>
+/* ============================================================================
+   Cheshire Harness Control Plane · Fusion Liquid Prism Glass UI
+   Visual DNA aligned with Cheshire Hub (Resource Han Rounded CN + Raised Prism
+   Glass + Luminous Crown Accent Bar + Recessed Segmented Metric Tiles)
+   ============================================================================ */
+@font-face {
+  font-family: "Resource Han Rounded CN";
+  src: url("https://cdn.jsdelivr.net/gh/Cheshire-Nya/fonts@main/Resource-Han-Rounded/RHR-CN-woff2/ResourceHanRoundedCN-Regular.woff2") format("woff2");
+  font-weight: 400; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Resource Han Rounded CN";
+  src: url("https://cdn.jsdelivr.net/gh/Cheshire-Nya/fonts@main/Resource-Han-Rounded/RHR-CN-woff2/ResourceHanRoundedCN-Medium.woff2") format("woff2");
+  font-weight: 500 600; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: "Resource Han Rounded CN";
+  src: url("https://cdn.jsdelivr.net/gh/Cheshire-Nya/fonts@main/Resource-Han-Rounded/RHR-CN-woff2/ResourceHanRoundedCN-Bold.woff2") format("woff2");
+  font-weight: 700; font-style: normal; font-display: swap;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root, [data-mode="dark"] {
+  color-scheme: dark;
+  --font: "Resource Han Rounded CN", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  --mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  --bg: #060913;
+  --ink: #f3f7ff;
+  --ink-dim: #9db0d0;
+  --ink-faint: #6c7ea3;
+  --accent: #38bdf8;
+  --accent-2: #a78bfa;
+  --accent-rgb: 56, 189, 248;
+  --ok: #34d399;
+  --warn: #fbbf24;
+  --bad: #f87171;
+
+  --surface: linear-gradient(158deg, rgba(232,246,255,0.125) 0%, rgba(176,218,255,0.05) 30%, rgba(18,25,48,0.52) 68%, rgba(12,18,36,0.68) 100%);
+  --surface-hover: linear-gradient(158deg, rgba(240,250,255,0.16) 0%, rgba(186,226,255,0.075) 32%, rgba(22,31,58,0.58) 68%, rgba(14,21,42,0.74) 100%);
+  --surface-strong: linear-gradient(160deg, rgba(20,30,54,0.92), rgba(10,15,30,0.96));
+  --surface-well: rgba(6, 10, 26, 0.48);
+  --blur: 28px;
+  --sat: 195%;
+  --border: rgba(200, 232, 255, 0.14);
+  --border-hot: rgba(147, 218, 255, 0.36);
+  --inner: inset 0 1px 1.5px rgba(242,250,255,0.38), inset 0 12px 26px -14px rgba(224,244,255,0.20), inset 0 -10px 22px -12px rgba(3,7,22,0.48), inset 0 -1px 1.5px rgba(147,213,255,0.14);
+  --shadow: 0 4px 12px -3px rgba(2,6,18,0.52), 0 20px 48px -14px rgba(2,6,20,0.76), 0 10px 30px -14px rgba(56,189,248,0.14);
+
+  --r-card: 22px;
+  --r-panel: 18px;
+  --r-ctrl: 999px;
+  --r-opt: 12px;
+  --mx: 50%;
+  --my: 0%;
+}
+
+[data-mode="light"] {
+  color-scheme: light;
+  --bg: #e7effa;
+  --ink: #0f192d;
+  --ink-dim: #445675;
+  --ink-faint: #7487a6;
+  --accent: #0284c7;
+  --accent-2: #7c3aed;
+  --accent-rgb: 2, 132, 199;
+  --ok: #059669;
+  --warn: #d97706;
+  --bad: #dc2626;
+
+  --surface: linear-gradient(158deg, rgba(255,255,255,0.88) 0%, rgba(248,252,255,0.68) 38%, rgba(232,243,255,0.56) 100%);
+  --surface-hover: linear-gradient(158deg, rgba(255,255,255,0.95) 0%, rgba(250,253,255,0.78) 40%, rgba(236,246,255,0.68) 100%);
+  --surface-strong: linear-gradient(160deg, rgba(255,255,255,0.95), rgba(242,248,255,0.92));
+  --surface-well: rgba(210, 226, 246, 0.45);
+  --border: rgba(255, 255, 255, 0.84);
+  --border-hot: rgba(2, 132, 199, 0.34);
+  --inner: inset 0 1.5px 2px rgba(255,255,255,0.98), inset 0 12px 24px -14px rgba(255,255,255,0.85), inset 0 -10px 20px -12px rgba(96,128,180,0.14);
+  --shadow: 0 4px 12px -4px rgba(30,58,120,0.11), 0 18px 40px -14px rgba(30,58,138,0.16), 0 10px 26px -12px rgba(14,165,233,0.12);
+}
+
+html, body {
+  min-height: 100%;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 13.5px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  transition: background-color 320ms ease, color 240ms ease;
+}
+
+/* Ambient Backdrop */
+.bg-layer { position: fixed; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+.orb { position: absolute; border-radius: 50%; filter: blur(92px); }
+.orb-1 {
+  width: 660px; height: 660px; left: -12%; top: -18%;
+  background: radial-gradient(circle, rgba(56,189,248,0.32), rgba(99,102,241,0.12) 55%, transparent 72%);
+  animation: driftA 22s ease-in-out infinite alternate;
+}
+.orb-2 {
+  width: 600px; height: 600px; right: -10%; top: 12%;
+  background: radial-gradient(circle, rgba(167,139,250,0.28), rgba(236,72,153,0.10) 55%, transparent 72%);
+  animation: driftB 25s ease-in-out infinite alternate;
+}
+.orb-3 {
+  width: 500px; height: 500px; left: 35%; bottom: -22%;
+  background: radial-gradient(circle, rgba(45,212,191,0.20), transparent 70%);
+  animation: driftC 28s ease-in-out infinite alternate;
+}
+@keyframes driftA { from { transform: translate(0,0); } to { transform: translate(54px,36px); } }
+@keyframes driftB { from { transform: translate(0,0); } to { transform: translate(-48px,42px); } }
+@keyframes driftC { from { transform: translate(0,0); } to { transform: translate(40px,-32px); } }
+.bg-grid {
+  position: absolute; inset: 0;
+  background-image:
+    linear-gradient(rgba(148,197,255,0.03) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(148,197,255,0.03) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(circle at 50% 24%, #000 0%, transparent 80%);
+  -webkit-mask-image: radial-gradient(circle at 50% 24%, #000 0%, transparent 80%);
+}
+[data-mode="light"] .bg-grid {
+  background-image:
+    linear-gradient(rgba(30,58,138,0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(30,58,138,0.035) 1px, transparent 1px);
+}
+
+/* App Shell */
+.app-shell {
+  position: relative; z-index: 1;
+  display: grid; grid-template-columns: 248px minmax(0, 1fr);
+  min-height: 100vh; max-width: 1920px; margin: 0 auto;
+}
+@media (max-width: 1024px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .sidebar { position: static !important; height: auto !important; border-right: none !important; border-bottom: 1px solid var(--border); }
+}
+
+/* Left Sidebar */
+.sidebar {
+  position: sticky; top: 0; height: 100vh;
+  padding: 18px 14px; display: flex; flex-direction: column; gap: 14px;
+  background: var(--surface-strong);
+  backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+}
+.brand-box {
+  display: flex; align-items: center; gap: 11px; padding: 8px 10px;
+  border-radius: 16px; background: var(--surface-well); border: 1px solid var(--border);
+}
+.brand-orb {
+  width: 36px; height: 36px; border-radius: 12px; flex: none;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  display: grid; place-items: center; color: #fff; font-weight: 700; font-size: 16px;
+  box-shadow: 0 6px 18px -4px rgba(var(--accent-rgb), 0.55);
+}
+.brand-txt { min-width: 0; }
+.brand-txt h1 { font-size: 14.5px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.2; }
+.brand-txt p { font-size: 11px; color: var(--ink-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px; }
+
+.nav-group-lbl {
+  font-size: 10.5px; font-weight: 700; color: var(--ink-faint);
+  letter-spacing: 0.08em; padding: 4px 10px 0; text-transform: uppercase;
+}
+.nav-list { display: flex; flex-direction: column; gap: 4px; }
+.nav-btn {
+  width: 100%; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink-dim);
+  background: transparent; border: 1px solid transparent; border-radius: 14px;
+  padding: 9px 12px; cursor: pointer; display: flex; align-items: center; gap: 10px;
+  transition: all 180ms cubic-bezier(0.22, 1, 0.36, 1); text-align: left;
+}
+.nav-btn:hover { background: rgba(var(--accent-rgb), 0.09); color: var(--ink); }
+.nav-btn.active {
+  color: var(--ink); font-weight: 600;
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.22), rgba(167,139,250,0.14));
+  border-color: rgba(var(--accent-rgb), 0.38);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.22), 0 6px 16px -8px rgba(var(--accent-rgb), 0.35);
+}
+.nav-ico { width: 18px; text-align: center; font-size: 14px; opacity: 0.92; }
+.nav-badge {
+  margin-left: auto; font-size: 10.5px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+  background: rgba(248,113,113,0.22); color: var(--bad); border: 1px solid rgba(248,113,113,0.45);
+  animation: pulseBadge 1.8s ease-in-out infinite;
+}
+@keyframes pulseBadge { 0%,100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+
+.side-foot {
+  margin-top: auto; padding: 11px; border-radius: 16px;
+  background: var(--surface-well); border: 1px solid var(--border);
+  display: flex; flex-direction: column; gap: 7px; font-size: 11.5px;
+}
+.status-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; color: var(--ink-dim); }
+.dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; margin-right: 5px; }
+.dot.ok { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.dot.warn { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.dot.bad { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+
+/* Main Content Area */
+.main-wrap { padding: 18px 22px 32px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  padding: 12px 18px; border-radius: var(--r-panel);
+  background: var(--surface); backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  border: 1px solid var(--border); box-shadow: var(--inner), var(--shadow);
+}
+.topbar-title { display: flex; align-items: center; gap: 10px; }
+.topbar-title h2 { font-size: 16.5px; font-weight: 700; }
+.topbar-sub { font-size: 12px; color: var(--ink-dim); }
+.topbar-acts { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* Fusion Raised Prism Glass Card */
+.g-card {
+  position: relative;
+  border-radius: var(--r-card);
+  background: var(--surface);
+  backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  box-shadow: var(--inner), var(--shadow);
+  padding: 18px 19px 16px;
+  overflow: hidden;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
+}
+.g-card::before {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  background:
+    radial-gradient(85% 32% at 50% 0%, color-mix(in srgb, var(--card-accent, var(--accent)) 20%, transparent), transparent 72%),
+    radial-gradient(360px circle at var(--mx) var(--my), rgba(196,240,255,0.12), transparent 62%);
+  opacity: 0.85;
+}
+.g-card::after {
+  content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none;
+  background: linear-gradient(145deg, rgba(255,255,255,0.48) 0%, rgba(147,218,255,0.32) 24%, rgba(186,158,255,0.20) 52%, rgba(255,255,255,0.06) 78%, rgba(147,218,255,0.24) 100%);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor; mask-composite: exclude;
+  opacity: 0.58; transition: opacity 240ms ease;
+}
+.g-card:hover::after { opacity: 0.88; }
+
+.top-accent {
+  position: absolute; top: 0; left: 20px; right: 20px; height: 3px;
+  border-radius: 0 0 999px 999px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--card-accent, var(--accent)) 18%, transparent) 0%,
+    var(--card-accent, var(--accent)) 22%,
+    var(--card-accent-2, var(--accent-2)) 78%,
+    color-mix(in srgb, var(--card-accent-2, var(--accent-2)) 18%, transparent) 100%);
+  box-shadow: 0 2px 12px color-mix(in srgb, var(--card-accent, var(--accent)) 55%, transparent);
+  pointer-events: none; z-index: 3;
+}
+.card-hd {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-bottom: 13px; position: relative; z-index: 2;
+}
+.card-hd h3 { font-size: 14.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+.card-hd-sub { font-size: 11.5px; color: var(--ink-dim); }
+.card-body { position: relative; z-index: 2; }
+
+/* Segmented Recessed Metric Tiles */
+.kvs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kvs.cols-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.kvs.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 960px) { .kvs.cols-4, .kvs.cols-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.kv {
+  position: relative; background: var(--surface-well);
+  padding: 9px 12px 9px 14px; border-radius: 13px;
+  border: 1px solid rgba(255,255,255,0.06);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,0.22);
+  display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+}
+[data-mode="light"] .kv { border-color: rgba(255,255,255,0.75); box-shadow: inset 0 1px 2px rgba(30,58,120,0.08); }
+.kv::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 2.8px;
+  border-radius: 0 4px 4px 0;
+  background: linear-gradient(180deg, var(--card-accent, var(--accent)), var(--card-accent-2, var(--accent-2)));
+  opacity: 0.88;
+}
+.kv-k { font-size: 11px; color: var(--ink-faint); font-weight: 500; }
+.kv-v { font-size: 15.5px; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--ink); }
+.kv-sub { font-size: 10.5px; color: var(--ink-dim); }
+
+/* Views & Layouts */
+.view { display: none; flex-direction: column; gap: 16px; animation: fadeIn 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+.view.active { display: flex; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1120px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+/* Buttons, Pills, Badges */
+.g-btn {
+  font: inherit; font-size: 12px; font-weight: 600; color: var(--ink);
+  background: linear-gradient(180deg, rgba(255,255,255,0.11), rgba(255,255,255,0.04));
+  border: 1px solid var(--border); border-radius: var(--r-ctrl);
+  padding: 6px 13px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.18), 0 4px 10px -4px rgba(0,0,0,0.34);
+  transition: all 170ms cubic-bezier(0.22, 1, 0.36, 1); white-space: nowrap;
+}
+[data-mode="light"] .g-btn {
+  background: linear-gradient(180deg, rgba(255,255,255,0.95), rgba(238,245,255,0.78));
+  box-shadow: inset 0 1px 1px #fff, 0 4px 10px -4px rgba(18,42,82,0.12);
+}
+.g-btn:hover { transform: translateY(-1px); border-color: var(--border-hot); background: rgba(var(--accent-rgb), 0.16); }
+.g-btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.g-btn.primary {
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.34), rgba(167,139,250,0.28));
+  border-color: rgba(var(--accent-rgb), 0.55);
+}
+.g-btn.ok { color: var(--ok); border-color: rgba(52,211,153,0.45); background: rgba(52,211,153,0.12); }
+.g-btn.warn { color: var(--warn); border-color: rgba(251,191,36,0.45); background: rgba(251,191,36,0.12); }
+.g-btn.danger { color: var(--bad); border-color: rgba(248,113,113,0.40); background: rgba(248,113,113,0.12); }
+.g-btn.sm { padding: 4px 10px; font-size: 11.5px; }
+
+.pill {
+  display: inline-flex; align-items: center; gap: 5px;
+  padding: 2.5px 9px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  border: 1px solid var(--border); background: rgba(var(--accent-rgb), 0.12); color: var(--accent);
+}
+.pill.ok { color: var(--ok); background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.34); }
+.pill.warn { color: var(--warn); background: rgba(251,191,36,0.12); border-color: rgba(251,191,36,0.34); }
+.pill.bad { color: var(--bad); background: rgba(248,113,113,0.12); border-color: rgba(248,113,113,0.36); }
+.pill.violet { color: var(--accent-2); background: rgba(167,139,250,0.14); border-color: rgba(167,139,250,0.34); }
+.pill.dim { color: var(--ink-dim); background: var(--surface-well); }
+
+/* Inputs & Tactile Switch */
+input[type="text"], input[type="number"], textarea {
+  font: inherit; font-size: 12.5px; color: var(--ink);
+  background: var(--surface-well); border: 1px solid var(--border);
+  border-radius: 12px; padding: 7px 11px; outline: none; width: 100%;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+input:focus, textarea:focus {
+  border-color: rgba(var(--accent-rgb), 0.58);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.13);
+}
+.mono { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+
+.field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+.field-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 760px) { .field-grid, .field-grid.cols-3 { grid-template-columns: 1fr; } }
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 11.5px; color: var(--ink-dim); font-weight: 500; }
+.field-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 8px 11px; border-radius: 12px; background: var(--surface-well); border: 1px solid var(--border);
+}
+.field-row .lbl { font-size: 12.5px; font-weight: 500; }
+.field-row .hint { font-size: 11px; color: var(--ink-faint); margin-top: 1px; }
+
+/* Animated Switch */
+.sw { position: relative; width: 40px; height: 22px; flex: none; display: inline-block; }
+.sw input { opacity: 0; width: 0; height: 0; }
+.sw-track {
+  position: absolute; inset: 0; border-radius: 999px; cursor: pointer;
+  background: rgba(148,163,184,0.28); border: 1px solid var(--border);
+  transition: all 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sw-track::after {
+  content: ""; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px;
+  border-radius: 50%; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.3);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.sw input:checked + .sw-track {
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  border-color: rgba(var(--accent-rgb), 0.6);
+}
+.sw input:checked + .sw-track::after { transform: translateX(18px); }
+
+/* Animated Custom Glass Dropdown */
+.g-dd { position: relative; min-width: 150px; }
+.g-dd-trigger {
+  width: 100%; font: inherit; font-size: 12px; font-weight: 500; color: var(--ink);
+  background: var(--surface-well); border: 1px solid var(--border); border-radius: var(--r-ctrl);
+  padding: 6.5px 12px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  transition: all 180ms ease; outline: none; text-align: left;
+}
+.g-dd-trigger:hover { border-color: var(--border-hot); }
+.g-dd-trigger[aria-expanded="true"] {
+  border-color: rgba(var(--accent-rgb), 0.6);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.14);
+}
+.g-dd-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.g-dd-chev { width: 12px; height: 12px; color: var(--ink-dim); transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1); }
+.g-dd-trigger[aria-expanded="true"] .g-dd-chev { transform: rotate(180deg); color: var(--accent); }
+.g-dd-menu {
+  position: fixed; z-index: 260; min-width: 190px; max-height: 280px; overflow-y: auto; padding: 6px;
+  border-radius: var(--r-panel); background: var(--surface-strong);
+  backdrop-filter: blur(32px) saturate(200%); -webkit-backdrop-filter: blur(32px) saturate(200%);
+  border: 1px solid var(--border-hot);
+  box-shadow: var(--inner), 0 18px 44px -10px rgba(0,0,0,0.52);
+  opacity: 0; transform: translateY(-6px) scale(0.96); pointer-events: none;
+  transition: opacity 180ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.g-dd-menu.open { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; }
+.g-dd-opt {
+  width: 100%; font: inherit; border: 1px solid transparent; background: transparent; color: var(--ink);
+  border-radius: var(--r-opt); padding: 7px 10px; cursor: pointer;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; text-align: left;
+  transition: all 140ms ease; font-size: 12px;
+}
+.g-dd-opt:hover { background: rgba(var(--accent-rgb), 0.12); border-color: rgba(var(--accent-rgb), 0.25); }
+.g-dd-opt.selected { background: rgba(var(--accent-rgb), 0.20); border-color: rgba(var(--accent-rgb), 0.40); font-weight: 600; }
+
+/* List & Item Cards */
+.list-col { display: flex; flex-direction: column; gap: 8px; }
+.scroll-box { overflow-y: auto; max-height: 360px; padding-right: 2px; }
+.item-box {
+  background: var(--surface-well); border: 1px solid var(--border);
+  border-radius: 14px; padding: 11px 13px; display: flex; flex-direction: column; gap: 6px;
+}
+.row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.between { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+/* Urgent Approval Banner */
+.apr-banner {
+  display: none; padding: 12px 16px; border-radius: 18px;
+  background: linear-gradient(135deg, rgba(248,113,113,0.16), rgba(251,191,36,0.12));
+  border: 1px solid rgba(248,113,113,0.45);
+  align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+}
+.apr-banner.show { display: flex; }
+
+/* Chat Studio */
+.chat-studio {
+  display: grid; grid-template-columns: 240px minmax(0, 1fr) 300px; gap: 14px;
+  min-height: calc(100vh - 150px);
+}
+@media (max-width: 1280px) { .chat-studio { grid-template-columns: 1fr; } }
+.chat-log {
+  flex: 1; overflow-y: auto; padding: 14px; display: flex; flex-direction: column; gap: 11px;
+  min-height: 400px; max-height: calc(100vh - 330px);
+}
+.msg {
+  max-width: 86%; padding: 10px 14px; border-radius: 16px; line-height: 1.58;
+  font-size: 13.5px; white-space: pre-wrap; word-break: break-word;
+}
+.msg.user { align-self: flex-end; background: rgba(var(--accent-rgb), 0.22); border: 1px solid rgba(var(--accent-rgb), 0.40); }
+.msg.assistant { align-self: flex-start; background: var(--surface-well); border: 1px solid var(--border); }
+.msg.tool { align-self: flex-start; background: rgba(52,211,153,0.08); border: 1px dashed rgba(52,211,153,0.34); font-size: 12px; color: var(--ink-dim); }
+.think-box {
+  font-size: 11.5px; color: var(--ink-dim); background: rgba(0,0,0,0.22);
+  border-left: 2.5px solid var(--accent); padding: 6px 10px; border-radius: 8px;
+  margin-bottom: 8px; max-height: 150px; overflow-y: auto;
+}
+.sess-item {
+  padding: 8px 10px; border-radius: 12px; border: 1px solid transparent; cursor: pointer;
+  background: var(--surface-well); transition: all 150ms ease;
+}
+.sess-item:hover, .sess-item.active {
+  border-color: rgba(var(--accent-rgb), 0.48); background: rgba(var(--accent-rgb), 0.14);
+}
+.thumbs { display: flex; gap: 6px; flex-wrap: wrap; }
+.thumbs img { width: 50px; height: 50px; object-fit: cover; border-radius: 9px; border: 1px solid var(--border); }
+.out-img { max-width: 280px; border-radius: 12px; border: 1px solid var(--border); margin-top: 6px; display: block; }
+audio { width: 100%; height: 32px; margin-top: 6px; }
+
+/* Workspace Editor */
+.ws-grid { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 14px; }
+@media (max-width: 960px) { .ws-grid { grid-template-columns: 1fr; } }
+.ws-file-btn {
+  width: 100%; text-align: left; font: inherit; font-size: 12px; color: var(--ink-dim);
+  background: var(--surface-well); border: 1px solid transparent; border-radius: 11px;
+  padding: 7px 10px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 6px;
+}
+.ws-file-btn:hover, .ws-file-btn.active { border-color: rgba(var(--accent-rgb), 0.45); color: var(--ink); background: rgba(var(--accent-rgb), 0.14); }
+
+/* Progress Bar */
+.prog-bar { height: 7px; border-radius: 999px; background: var(--surface-well); overflow: hidden; border: 1px solid var(--border); }
+.prog-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--ok)); transition: width 360ms ease; }
+
+/* Tag Chips */
+.chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  background: var(--surface-well); border: 1px solid var(--border); font-size: 11.5px;
+}
+.chip button {
+  background: none; border: none; color: var(--ink-faint); cursor: pointer; font-size: 13px; line-height: 1;
+}
+.chip button:hover { color: var(--bad); }
+
+/* Toast */
+.toast {
+  position: fixed; right: 20px; bottom: 20px; z-index: 400; max-width: 420px;
+  padding: 11px 16px; border-radius: 14px; font-size: 12.5px; font-weight: 600;
+  background: var(--surface-strong); border: 1px solid var(--border-hot);
+  backdrop-filter: blur(24px); box-shadow: var(--shadow);
+  opacity: 0; transform: translateY(12px); pointer-events: none;
+  transition: all 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.toast.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
+.toast.ok { border-color: rgba(52,211,153,0.6); color: var(--ok); }
+.toast.bad { border-color: rgba(248,113,113,0.6); color: var(--bad); }
+</style>
+</head>
+<body>
+<div class="bg-layer">
+  <div class="orb orb-1"></div>
+  <div class="orb orb-2"></div>
+  <div class="orb orb-3"></div>
+  <div class="bg-grid"></div>
+</div>
+
+<div class="app-shell">
+  <!-- 左侧导航栏 -->
+  <aside class="sidebar">
+    <div class="brand-box">
+      <div class="brand-orb">C</div>
+      <div class="brand-txt">
+        <h1 id="sideAgentName">Cheshire Harness</h1>
+        <p id="sideAgentMeta">加载中...</p>
+      </div>
+    </div>
+
+    <div class="nav-group-lbl">核心工作台</div>
+    <nav class="nav-list">
+      <button class="nav-btn active" data-view="overview" onclick="switchView('overview')">
+        <span class="nav-ico">◈</span><span>总览与遥测</span>
+      </button>
+      <button class="nav-btn" data-view="chat" onclick="switchView('chat')">
+        <span class="nav-ico">◎</span><span>对话与会话</span>
+      </button>
+      <button class="nav-btn" data-view="security" onclick="switchView('security')">
+        <span class="nav-ico">❖</span><span>权限与审批</span>
+        <span id="navAprBadge" class="nav-badge" style="display:none">0</span>
+      </button>
+    </nav>
+
+    <div class="nav-group-lbl">自动化与资产</div>
+    <nav class="nav-list">
+      <button class="nav-btn" data-view="cron" onclick="switchView('cron')">
+        <span class="nav-ico">◷</span><span>定时与心跳</span>
+      </button>
+      <button class="nav-btn" data-view="memory" onclick="switchView('memory')">
+        <span class="nav-ico">◫</span><span>记忆与文档</span>
+      </button>
+      <button class="nav-btn" data-view="tools" onclick="switchView('tools')">
+        <span class="nav-ico">⚒</span><span>工具与技能</span>
+      </button>
+      <button class="nav-btn" data-view="settings" onclick="switchView('settings')">
+        <span class="nav-ico">⚙</span><span>全量热配置</span>
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <div class="status-row">
+        <span><i id="dotQq" class="dot warn"></i>QQBot</span>
+        <strong id="lblQq">--</strong>
+      </div>
+      <div class="status-row">
+        <span><i id="dotSse" class="dot warn"></i>SSE 实时流</span>
+        <strong id="lblSse">连接中</strong>
+      </div>
+      <div class="status-row">
+        <span><i id="dotCompute" class="dot ok"></i>跨主机算力</span>
+        <strong id="lblCompute">--</strong>
+      </div>
+      <div class="row" style="margin-top:4px">
+        <button class="g-btn sm" style="flex:1" onclick="toggleTheme()" id="themeBtn">浅色外观</button>
+        <button class="g-btn sm" style="flex:1" onclick="refreshAll()">刷新</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- 右侧主区 -->
+  <main class="main-wrap">
+    <div class="topbar">
+      <div class="topbar-title">
+        <h2 id="viewTitle">总览与遥测</h2>
+        <span id="viewSub" class="topbar-sub">512K KV-Cache · 实时遥测 · 跨主机算力调度</span>
+      </div>
+      <div class="topbar-acts">
+        <span id="verPill" class="pill">v0.5.0</span>
+        <span id="rssPill" class="pill ok">-- MB</span>
+        <span id="upPill" class="pill dim">运行 --s</span>
+        <button class="g-btn sm" onclick="triggerHeartbeat()">测试静音心跳</button>
+      </div>
+    </div>
+
+    <!-- 全局待审批高优提醒条 -->
+    <div id="globalAprBanner" class="apr-banner">
+      <div>
+        <strong style="color:var(--bad)">有待确认的权限审批单</strong>
+        <span id="globalAprText" style="margin-left:8px;font-size:12.5px;color:var(--ink-dim)"></span>
+      </div>
+      <div class="row">
+        <button class="g-btn sm primary" onclick="switchView('security')">前往审批处理</button>
+      </div>
+    </div>
+
+    <!-- ==================== 1. 总览视图 ==================== -->
+    <section id="view-overview" class="view active">
+      <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#818cf8">
+        <div class="top-accent"></div>
+        <div class="card-hd">
+          <h3>运行时核心指标</h3>
+          <span class="card-hd-sub">实时遥测与 KV 前缀稳定性</span>
+        </div>
+        <div class="card-body">
+          <div class="kvs cols-4">
+            <div class="kv"><span class="kv-k">常驻内存 RSS</span><span class="kv-v" id="ovRss">-- MB</span><span class="kv-sub" id="ovTurns">总轮次 --</span></div>
+            <div class="kv"><span class="kv-k">首字延迟 TTFT</span><span class="kv-v" id="ovTtft">-- ms</span><span class="kv-sub" id="ovTok">Prompt / Cached</span></div>
+            <div class="kv"><span class="kv-k">KV 前缀命中 / 失效</span><span class="kv-v" id="ovKv">-- / --</span><span class="kv-sub" id="ovKvRate">命中率 --</span></div>
+            <div class="kv"><span class="kv-k">三段式召回漏斗</span><span class="kv-v" id="ovRecall">--</span><span class="kv-sub" id="ovRerank">重排 -- 次 / --ms</span></div>
+            <div class="kv"><span class="kv-k">静音 / 唤醒心跳</span><span class="kv-v" id="ovHb">-- / --</span><span class="kv-sub">0 Token 外置状态机</span></div>
+            <div class="kv"><span class="kv-k">后台任务 / 空闲提炼</span><span class="kv-v" id="ovBg">-- / --</span><span class="kv-sub" id="ovOwnerAct">主人活跃轮次: 0</span></div>
+            <div class="kv"><span class="kv-k">跨主机算力状态</span><span class="kv-v" id="ovCompute">--</span><span class="kv-sub" id="ovComputeSub">探测中...</span></div>
+            <div class="kv"><span class="kv-k">记忆向量索引</span><span class="kv-v" id="ovVec">-- / --</span><span class="kv-sub" id="ovVecModel">--</span></div>
+          </div>
+          <div class="item-box" style="margin-top:12px">
+            <div class="between">
+              <span class="kv-k">Segment 0 冻结前缀 SHA-256（字节级稳定保证大主机 512K KV 命中）</span>
+              <button class="g-btn sm" onclick="probeCompute()">重测跨主机算力</button>
+            </div>
+            <div id="ovSha" class="mono" style="color:var(--ok)">--</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-3">
+        <div class="g-card" style="--card-accent:#34d399;--card-accent-2:#38bdf8">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>外置状态机 Hook 快照</h3>
+            <span class="pill dim">Segment 3</span>
+          </div>
+          <div class="card-body">
+            <pre id="ovHookSnap" class="mono scroll-box" style="max-height:220px;white-space:pre-wrap;color:var(--ink-dim)">暂无快照</pre>
+          </div>
+        </div>
+
+        <div class="g-card" style="--card-accent:#a78bfa;--card-accent-2:#ec4899">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>静默环境感知池</h3>
+            <button class="g-btn sm" onclick="clearAwareness()">清空</button>
+          </div>
+          <div class="card-body">
+            <div id="ovAwareList" class="list-col scroll-box" style="max-height:220px"></div>
+          </div>
+        </div>
+
+        <div class="g-card" style="--card-accent:#fbbf24;--card-accent-2:#38bdf8">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>后台异步长任务</h3>
+            <span class="pill dim">Worker</span>
+          </div>
+          <div class="card-body">
+            <div id="ovJobList" class="list-col scroll-box" style="max-height:220px"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="g-card" style="--card-accent:#60a5fa;--card-accent-2:#34d399">
+        <div class="top-accent"></div>
+        <div class="card-hd">
+          <h3>近期工具调用轨迹</h3>
+          <span class="card-hd-sub">实时通过 SSE 推送</span>
+        </div>
+        <div class="card-body">
+          <div id="ovTraceList" class="list-col scroll-box" style="max-height:240px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 2. 对话与会话视图 ==================== -->
+    <section id="view-chat" class="view">
+      <div class="chat-studio">
+        <!-- 会话目录 -->
+        <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#a78bfa;display:flex;flex-direction:column;gap:10px">
+          <div class="top-accent"></div>
+          <div class="card-hd" style="margin-bottom:4px">
+            <h3>会话目录</h3>
+            <button class="g-btn sm" onclick="refreshSessions()">刷新</button>
+          </div>
+          <input id="sessFilter" type="text" placeholder="搜索会话 ID..." oninput="renderSessionList()" />
+          <div class="row">
+            <input id="sessionInput" type="text" value="console:main" placeholder="会话 ID" style="flex:1" />
+            <button class="g-btn sm primary" onclick="loadSessionHistory()">切换</button>
+          </div>
+          <div id="sessList" class="list-col scroll-box" style="flex:1;max-height:calc(100vh - 330px)"></div>
+          <div class="row">
+            <button class="g-btn sm" style="flex:1" onclick="compactCurrentSession()">LLM 摘要压缩</button>
+            <button class="g-btn sm danger" onclick="clearCurrentSession()">清空</button>
+          </div>
+        </div>
+
+        <!-- 主聊天区 -->
+        <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#34d399;display:flex;flex-direction:column">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div>
+              <h3 id="chatCurTitle">console:main</h3>
+              <span class="card-hd-sub" id="liveStatus">空闲 · 图片直通 Qwen4 视觉塔</span>
+            </div>
+            <div class="row">
+              <div id="roleSimDd" class="g-dd" style="min-width:170px"></div>
+            </div>
+          </div>
+          <div id="chatLog" class="chat-log"></div>
+          <div class="item-box" style="margin-top:8px">
+            <div id="thumbRow" class="thumbs"></div>
+            <textarea id="promptBox" rows="3" placeholder="输入消息测试（Enter 发送，Shift+Enter 换行；支持粘贴/选择多图，或直接回复「确认 / 本会话允许 / 永久允许 / 拒绝」审批）"></textarea>
+            <div class="between">
+              <div class="row">
+                <input id="fileInput" type="file" accept="image/*" multiple style="display:none" onchange="onPickImages(this.files)" />
+                <button class="g-btn sm" onclick="document.getElementById('fileInput').click()">添加图片</button>
+                <button class="g-btn sm" onclick="clearImages()">清空图片</button>
+              </div>
+              <button id="sendBtn" class="g-btn primary" onclick="sendMessage()">发送消息</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 实时思考流与行内审批 -->
+        <div class="g-card" style="--card-accent:#a78bfa;--card-accent-2:#38bdf8;display:flex;flex-direction:column;gap:10px">
+          <div class="top-accent"></div>
+          <div class="card-hd" style="margin-bottom:2px">
+            <h3>实时思考流</h3>
+            <span class="pill violet">SSE</span>
+          </div>
+          <pre id="liveThink" class="mono item-box scroll-box" style="max-height:220px;white-space:pre-wrap;color:var(--accent)">等待推理...</pre>
+          <div class="card-hd" style="margin:4px 0 0">
+            <h3>待确认审批快显</h3>
+          </div>
+          <div id="chatAprList" class="list-col scroll-box" style="max-height:240px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 3. 权限与审批视图 ==================== -->
+    <section id="view-security" class="view">
+      <!-- 待审批队列 + 会话级临时放行 -->
+      <div class="grid-2">
+        <div class="g-card" style="--card-accent:#f87171;--card-accent-2:#fbbf24">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>待审批队列（三档精准放行）</h3>
+            <button class="g-btn sm" onclick="refreshSecurity()">刷新</button>
+          </div>
+          <div class="card-body">
+            <div id="pendingAprList" class="list-col"></div>
+          </div>
+        </div>
+
+        <div class="g-card" style="--card-accent:#a78bfa;--card-accent-2:#38bdf8">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>本会话临时放行规则（Session Grants）</h3>
+            <button class="g-btn sm danger" onclick="revokeSessionGrant(null, null)">全部清空</button>
+          </div>
+          <div class="card-body">
+            <div id="sessionGrantList" class="list-col scroll-box" style="max-height:260px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 信任用户与联系人目录 -->
+      <div class="g-card" style="--card-accent:#34d399;--card-accent-2:#38bdf8">
+        <div class="top-accent"></div>
+        <div class="card-hd">
+          <h3>信任用户名单（trusted_user_ids）与 QQ 群成员目录</h3>
+          <span class="card-hd-sub">除群内 @ / 私聊指名授撤权外，也可在此直接点选管理</span>
+        </div>
+        <div class="card-body list-col" style="gap:12px">
+          <div class="row">
+            <input id="newUserUid" type="text" placeholder="输入 QQ OpenID..." style="flex:2;min-width:200px" />
+            <input id="newUserAlias" type="text" placeholder="可读称呼/别名（可选，如：小王）" style="flex:1;min-width:150px" />
+            <button class="g-btn primary" onclick="grantUserFromForm()">授予信任权限</button>
+          </div>
+          <div>
+            <div class="kv-k" style="margin-bottom:6px">当前已授权信任用户</div>
+            <div id="trustedChipList" class="chip-list"></div>
+          </div>
+          <div>
+            <div class="kv-k" style="margin-bottom:6px">近期自动记录的成员目录（known_users）</div>
+            <div id="knownUserList" class="list-col scroll-box" style="max-height:240px"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 策略开关 + 自定义规则 + 跨主机算力限流 -->
+      <div class="grid-2">
+        <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#6366f1">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>安全总控与自定义规则（allow / ask / deny）</h3>
+            <button class="g-btn sm primary" onclick="saveSecurityCore()">热保存安全开关</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid">
+              <div class="field-row"><div><div class="lbl">一次性审批闸门</div><div class="hint">凭据/高危/污点弹确认</div></div><label class="sw"><input id="secApproval" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><div><div class="lbl">污点追踪升级</div><div class="hint">读网页/外部文件后升 Ask</div></div><label class="sw"><input id="secTaint" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><div><div class="lbl">非主人角色分级</div><div class="hint">群友禁止 Shell/写文件</div></div><label class="sw"><input id="secNonOwnerRo" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><div><div class="lbl">普通群友闲时画图</div><div class="hint">受跨主机算力感知管控</div></div><label class="sw"><input id="secGuestCompute" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><div><div class="lbl">受保护凭据路径</div><div class="hint">保护 .ssh / toml / token</div></div><label class="sw"><input id="secProtectPath" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><div><div class="lbl">高危 Shell 拦截</div><div class="hint">红线拦截与单轮熔断</div></div><label class="sw"><input id="secBlockShell" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><div><div class="lbl">不可信边界标签</div><div class="hint">包裹外部网页与文件</div></div><label class="sw"><input id="secFrame" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><div><div class="lbl">已知密钥兜底脱敏</div><div class="hint">防输出意外泄露令牌</div></div><label class="sw"><input id="secRedact" type="checkbox" /><span class="sw-track"></span></label></div>
+            </div>
+            <div class="field-grid">
+              <div class="field"><label>审批单有效期（秒）</label><input id="secAprTtl" type="number" min="30" max="600" /></div>
+              <div class="field"><label>出站白名单（逗号分隔）</label><input id="secAllowedTargets" type="text" placeholder="qqbot:c2c:..., qqbot:group:..." /></div>
+            </div>
+
+            <div class="item-box" style="margin-top:4px">
+              <div class="kv-k">添加自定义通配规则（格式：<code>exec_shell(systemctl --user restart *)</code> 或工具名）</div>
+              <div class="row">
+                <div id="ruleBucketDd" class="g-dd" style="min-width:128px"></div>
+                <input id="newRuleInput" type="text" placeholder="例如：exec_shell(docker ps *)" style="flex:1" />
+                <button class="g-btn sm primary" onclick="addSecurityRule()">添加规则</button>
+              </div>
+              <div class="list-col" style="margin-top:6px;gap:6px">
+                <div><span class="pill ok" style="margin-right:6px">allow_rules</span><span id="allowRuleChips" class="chip-list" style="display:inline-flex"></span></div>
+                <div><span class="pill warn" style="margin-right:6px">ask_rules</span><span id="askRuleChips" class="chip-list" style="display:inline-flex"></span></div>
+                <div><span class="pill bad" style="margin-right:6px">deny_rules</span><span id="denyRuleChips" class="chip-list" style="display:inline-flex"></span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="g-card" style="--card-accent:#fbbf24;--card-accent-2:#34d399">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>跨主机算力感知限流（ComputeGuard）</h3>
+            <button class="g-btn sm primary" onclick="saveComputeGuard()">热保存算力策略</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="item-box">
+              <div class="between">
+                <div>
+                  <span class="kv-k">实时探测结果</span>
+                  <div id="cgLiveDetail" style="font-weight:600;margin-top:2px">探测中...</div>
+                </div>
+                <button class="g-btn sm" onclick="probeCompute()">立即探测</button>
+              </div>
+            </div>
+            <div class="field-row">
+              <div><div class="lbl">启用算力感知动态限流</div><div class="hint">大主机推理或后台长任务在跑时自动让路</div></div>
+              <label class="sw"><input id="cgEnabled" type="checkbox" /><span class="sw-track"></span></label>
+            </div>
+            <div class="field-grid">
+              <div class="field"><label>小主机 GPU 忙态阈值 (%)</label><input id="cgBusyPct" type="number" min="20" max="99" /></div>
+              <div class="field"><label>小主机 GPU 中载阈值 (%)</label><input id="cgModPct" type="number" min="5" max="95" /></div>
+              <div class="field"><label>熟人闲时连画额度</label><input id="cgTrIdleB" type="number" min="1" max="30" /></div>
+              <div class="field"><label>熟人闲时恢复间隔 (s)</label><input id="cgTrIdleR" type="number" min="15" max="1800" /></div>
+              <div class="field"><label>熟人中载连画额度</label><input id="cgTrModB" type="number" min="1" max="20" /></div>
+              <div class="field"><label>熟人中载恢复间隔 (s)</label><input id="cgTrModR" type="number" min="30" max="3600" /></div>
+              <div class="field"><label>普通群友闲时连画额度</label><input id="cgGuIdleB" type="number" min="1" max="15" /></div>
+              <div class="field"><label>普通群友闲时恢复 (s)</label><input id="cgGuIdleR" type="number" min="30" max="3600" /></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 审计时间线 -->
+      <div class="g-card" style="--card-accent:#818cf8;--card-accent-2:#38bdf8">
+        <div class="top-accent"></div>
+        <div class="card-hd">
+          <h3>安全审计日志（SQLite security_audit）</h3>
+          <div class="row">
+            <div id="auditFilterDd" class="g-dd" style="min-width:140px"></div>
+            <button class="g-btn sm" onclick="refreshSecurity()">刷新</button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="auditList" class="list-col scroll-box" style="max-height:320px"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 4. 定时与自动化视图 ==================== -->
+    <section id="view-cron" class="view">
+      <div class="grid-2">
+        <!-- 持久化提醒 -->
+        <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#34d399">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>持久化定时提醒（SQLite）</h3>
+            <div class="row">
+              <label style="font-size:11.5px;color:var(--ink-dim);display:flex;align-items:center;gap:5px">
+                <input id="remShowDone" type="checkbox" onchange="refreshReminders()" /> 显示已完成
+              </label>
+              <button class="g-btn sm" onclick="refreshReminders()">刷新</button>
+            </div>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="item-box">
+              <div class="field-grid">
+                <div class="field"><label>提醒标题</label><input id="remTitle" type="text" placeholder="如：喝水 / 关火" /></div>
+                <div class="field"><label>目标会话（支持别名 owner / group_main）</label><input id="remTarget" type="text" value="owner" /></div>
+                <div class="field"><label>延迟分钟（与具体时间二选一）</label><input id="remDelay" type="number" placeholder="如：30" /></div>
+                <div class="field"><label>具体本地时间（可选）</label><input id="remFireAt" type="text" placeholder="2026-12-20 20:00" /></div>
+                <div class="field"><label>重复规则（可选）</label><input id="remRepeat" type="text" placeholder="daily:08:30 / weekday:09:00 / every:2h" /></div>
+                <div class="field"><label>提醒正文</label><input id="remMsg" type="text" placeholder="到点时助手要提醒的事情" /></div>
+              </div>
+              <div class="row" style="justify-content:flex-end;margin-top:4px">
+                <button class="g-btn sm primary" onclick="createReminder()">创建持久化提醒</button>
+              </div>
+            </div>
+            <div id="remList" class="list-col scroll-box" style="max-height:300px"></div>
+          </div>
+        </div>
+
+        <!-- 静态 Cron 与心跳/做梦 -->
+        <div class="list-col" style="gap:16px">
+          <div class="g-card" style="--card-accent:#a78bfa;--card-accent-2:#38bdf8">
+            <div class="top-accent"></div>
+            <div class="card-hd">
+              <h3>静态定时任务（[[cron]]）</h3>
+              <span class="card-hd-sub">热写入 TOML 立即生效</span>
+            </div>
+            <div class="card-body list-col" style="gap:10px">
+              <div class="item-box">
+                <div class="field-grid">
+                  <div class="field"><label>任务名（唯一）</label><input id="cronName" type="text" placeholder="morning-brief" /></div>
+                  <div class="field"><label>调度规则</label><input id="cronSched" type="text" placeholder="daily:08:30 或 every:3600s" /></div>
+                  <div class="field"><label>目标会话</label><input id="cronTarget" type="text" placeholder="qqbot:c2c:... 或 cron:duty" /></div>
+                  <div class="field-row" style="margin-top:14px"><span class="lbl">静默后台模式</span><label class="sw"><input id="cronSilent" type="checkbox" /><span class="sw-track"></span></label></div>
+                </div>
+                <div class="field" style="margin-top:4px"><label>触发提示词</label><input id="cronPrompt" type="text" placeholder="触发时交给 Agent 执行的指令..." /></div>
+                <div class="row" style="justify-content:flex-end;margin-top:4px">
+                  <button class="g-btn sm primary" onclick="upsertCronJob()">新增 / 更新 Cron</button>
+                </div>
+              </div>
+              <div id="cronList" class="list-col scroll-box" style="max-height:190px"></div>
+            </div>
+          </div>
+
+          <div class="g-card" style="--card-accent:#fbbf24;--card-accent-2:#ec4899">
+            <div class="top-accent"></div>
+            <div class="card-hd">
+              <h3>静音心跳与凌晨做梦</h3>
+              <div class="row">
+                <button class="g-btn sm" onclick="triggerHeartbeat()">测试心跳</button>
+                <button class="g-btn sm primary" onclick="saveHooksConfig()">热保存</button>
+              </div>
+            </div>
+            <div class="card-body list-col" style="gap:10px">
+              <div class="field-grid">
+                <div class="field-row"><span class="lbl">启用静音心跳</span><label class="sw"><input id="hkHbOn" type="checkbox" /><span class="sw-track"></span></label></div>
+                <div class="field-row"><span class="lbl">启用凌晨做梦反思</span><label class="sw"><input id="hkDreamOn" type="checkbox" /><span class="sw-track"></span></label></div>
+                <div class="field"><label>心跳基础周期 (秒)</label><input id="hkHbInt" type="number" min="120" max="7200" /></div>
+                <div class="field"><label>心跳随机抖动 (±秒)</label><input id="hkHbJit" type="number" min="0" max="3600" /></div>
+                <div class="field"><label>做梦小时 (0-23)</label><input id="hkDreamH" type="number" min="0" max="23" /></div>
+                <div class="field"><label>做梦分钟 (0-59)</label><input id="hkDreamM" type="number" min="0" max="59" /></div>
+              </div>
+              <div class="field-grid">
+                <div class="field"><label>唤醒默认投递会话</label><input id="hkWakeTarget" type="text" /></div>
+                <div class="field-row" style="margin-top:14px"><span class="lbl">做梦后自动 Git 快照</span><label class="sw"><input id="hkDreamGit" type="checkbox" /><span class="sw-track"></span></label></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 5. 记忆与文档视图 ==================== -->
+    <section id="view-memory" class="view">
+      <div class="g-card" style="--card-accent:#34d399;--card-accent-2:#38bdf8">
+        <div class="top-accent"></div>
+        <div class="card-hd">
+          <h3>SQLite 记忆库检索与精准清理</h3>
+          <div class="row">
+            <span id="memVecBadge" class="pill ok">向量 -- / --</span>
+            <button class="g-btn sm" onclick="syncWorkspaceMemory()">重新同步 Markdown</button>
+          </div>
+        </div>
+        <div class="card-body list-col" style="gap:10px">
+          <div class="prog-bar"><div id="memVecProg" class="prog-fill" style="width:0%"></div></div>
+          <div class="row">
+            <input id="memSearchInput" type="text" placeholder="输入关键字检索记忆分片（留空浏览最新 40 条）..." style="flex:1" onkeydown="if(event.key==='Enter') searchMemoryChunks()" />
+            <button class="g-btn primary" onclick="searchMemoryChunks()">检索记忆</button>
+          </div>
+          <div id="memChunkList" class="list-col scroll-box" style="max-height:260px"></div>
+        </div>
+      </div>
+
+      <div class="g-card" style="--card-accent:#818cf8;--card-accent-2:#34d399">
+        <div class="top-accent"></div>
+        <div class="card-hd">
+          <h3>工作区人格 / 记忆 / 日记在线编辑器</h3>
+          <div class="row">
+            <span id="wsCurFile" class="pill dim">未选择文件</span>
+            <button class="g-btn sm" onclick="refreshWorkspaceFiles()">刷新文件树</button>
+            <button id="wsSaveBtn" class="g-btn sm primary" onclick="saveWorkspaceFile()" disabled>热保存文档</button>
+          </div>
+        </div>
+        <div class="card-body ws-grid">
+          <div id="wsFileList" class="list-col scroll-box" style="max-height:460px"></div>
+          <textarea id="wsEditor" rows="20" class="mono" style="min-height:420px;line-height:1.6" placeholder="从左侧选择一个引导文档（SOUL.md / IDENTITY.md / AGENTS.md / MEMORY.md / 每日日记）开始预览或在线编辑..."></textarea>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 6. 工具与技能视图 ==================== -->
+    <section id="view-tools" class="view">
+      <div class="grid-2">
+        <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#a78bfa">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>已注册工具矩阵（一键热启停）</h3>
+            <button class="g-btn sm" onclick="refreshToolsAndSkills()">刷新</button>
+          </div>
+          <div class="card-body">
+            <div id="toolMatrixList" class="list-col scroll-box" style="max-height:560px"></div>
+          </div>
+        </div>
+
+        <div class="g-card" style="--card-accent:#34d399;--card-accent-2:#fbbf24">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>渐进加载技能索引（SKILL.md）</h3>
+            <span id="skillCountPill" class="pill dim">0 个技能</span>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <input id="skillFilter" type="text" placeholder="搜索技能名称或描述..." oninput="renderSkillList()" />
+            <div id="skillList" class="list-col scroll-box" style="max-height:240px"></div>
+            <div class="item-box">
+              <div class="between"><span id="skillPreviewTitle" class="kv-k">点击上方技能查看完整 SKILL.md</span></div>
+              <pre id="skillPreviewBody" class="mono scroll-box" style="max-height:240px;white-space:pre-wrap;color:var(--ink-dim);margin-top:4px">--</pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 7. 全量热配置视图 ==================== -->
+    <section id="view-settings" class="view">
+      <div class="grid-2">
+        <!-- 陪伴交互 -->
+        <div class="g-card" style="--card-accent:#ec4899;--card-accent-2:#a78bfa">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>陪伴与对话节奏（[companion]）</h3>
+            <button class="g-btn sm primary" onclick="saveCompanionCfg()">热保存</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid">
+              <div class="field"><label>连发防抖基础窗口 (ms)</label><input id="cDeb" type="number" step="500" /></div>
+              <div class="field"><label>连发合并等待上限 (ms)</label><input id="cDebMax" type="number" step="1000" /></div>
+              <div class="field"><label>气泡最小间隔 (ms)</label><input id="cBubMin" type="number" step="50" /></div>
+              <div class="field"><label>气泡最大间隔 (ms)</label><input id="cBubMax" type="number" step="50" /></div>
+              <div class="field"><label>单轮最大气泡数</label><input id="cBubCnt" type="number" min="1" max="10" /></div>
+              <div class="field"><label>群聊防抢话冷却 (s)</label><input id="cGrpCool" type="number" min="0" max="120" /></div>
+              <div class="field"><label>空闲提炼静默时间 (s)</label><input id="cIdleSec" type="number" min="30" max="3600" /></div>
+              <div class="field"><label>空闲提炼最少轮次</label><input id="cIdleTurns" type="number" min="1" max="50" /></div>
+            </div>
+            <div class="field-grid">
+              <div class="field-row"><span class="lbl">生成中允许新消息打断</span><label class="sw"><input id="cInterrupt" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">短句自动拆气泡</span><label class="sw"><input id="cBubSplit" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">边生成边吐首气泡</span><label class="sw"><input id="cStreamBub" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">自动解析 &lt;voice&gt; 情绪语音</span><label class="sw"><input id="cTtsTag" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">空闲异步记账与记忆提炼</span><label class="sw"><input id="cIdleOn" type="checkbox" /><span class="sw-track"></span></label></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 模型、上下文与多模态 -->
+        <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#6366f1">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>模型、上下文与多模态（[agent / llm / multimodal]）</h3>
+            <button class="g-btn sm primary" onclick="saveModelCfg()">热保存</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid">
+              <div class="field"><label>Agent 名称</label><input id="mAgentName" type="text" /></div>
+              <div class="field"><label>主模型名</label><input id="mLlmModel" type="text" /></div>
+              <div class="field"><label>Max Tokens</label><input id="mMaxTok" type="number" step="512" /></div>
+              <div class="field"><label>Temperature（留空用模型默认）</label><input id="mTemp" type="number" step="0.05" placeholder="留空" /></div>
+              <div class="field"><label>单轮最大工具步数</label><input id="mMaxSteps" type="number" min="1" max="64" /></div>
+              <div class="field"><label>LLM 请求超时 (s)</label><input id="mTimeout" type="number" min="15" max="600" /></div>
+              <div class="field"><label>压缩触发阈值 (Tokens)</label><input id="mCompactTrig" type="number" step="10000" /></div>
+              <div class="field"><label>压缩保留近期消息条数</label><input id="mKeepRecent" type="number" min="6" max="120" /></div>
+              <div class="field"><label>视觉图片缩放最大边长</label><input id="mVisEdge" type="number" step="64" /></div>
+              <div class="field"><label>视觉 JPEG 压缩质量</label><input id="mVisQual" type="number" min="50" max="98" /></div>
+              <div class="field"><label>Breeze TTS 音色</label><input id="mTtsVoice" type="text" /></div>
+              <div class="field"><label>ASR 模型名</label><input id="mAsrModel" type="text" /></div>
+            </div>
+            <div class="item-box mono" id="mReadonlyEndpoints" style="color:var(--ink-dim)">--</div>
+          </div>
+        </div>
+
+        <!-- 记忆检索与联网抓取 -->
+        <div class="g-card" style="--card-accent:#34d399;--card-accent-2:#38bdf8">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>记忆检索与联网搜索（[memory / web]）</h3>
+            <button class="g-btn sm primary" onclick="saveMemoryWebCfg()">热保存</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid">
+              <div class="field-row"><span class="lbl">每轮自动主动召回</span><label class="sw"><input id="mwAutoRecall" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">后台异步补齐向量</span><label class="sw"><input id="mwEmbBg" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>宽召回候选条数</label><input id="mwCand" type="number" min="4" max="60" /></div>
+              <div class="field"><label>精排后保留 Top-K</label><input id="mwTopK" type="number" min="1" max="20" /></div>
+              <div class="field"><label>最短触发召回字数</label><input id="mwMinChars" type="number" min="1" max="30" /></div>
+              <div class="field"><label>Rerank 最低分阈值</label><input id="mwRrMin" type="number" step="0.1" /></div>
+              <div class="field"><label>后台向量批大小</label><input id="mwEmbBatch" type="number" min="1" max="64" /></div>
+              <div class="field"><label>Rerank 超时 (s)</label><input id="mwRrTimeout" type="number" min="2" max="30" /></div>
+            </div>
+            <div class="field-grid">
+              <div class="field-row"><span class="lbl">启用联网搜索与抓取</span><label class="sw"><input id="mwWebOn" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">启用 Jina Reader 二级兜底</span><label class="sw"><input id="mwJina" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>网页抓取超时 (s)</label><input id="mwWebTimeout" type="number" min="5" max="90" /></div>
+              <div class="field"><label>网页正文最大字数</label><input id="mwWebChars" type="number" step="1000" /></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 通道配置（QQBot & A2A） -->
+        <div class="g-card" style="--card-accent:#fbbf24;--card-accent-2:#a78bfa">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>通道与群策略（[channels.qqbot / a2a]）</h3>
+            <button class="g-btn sm primary" onclick="saveChannelsCfg()">热保存</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid">
+              <div class="field"><label>QQ 私聊策略</label><div id="qqDmPolicyDd" class="g-dd"></div></div>
+              <div class="field"><label>附件单文件上限 (MB)</label><input id="chMaxAttMb" type="number" min="1" max="200" /></div>
+              <div class="field"><label>A2A 每分钟限流</label><input id="chA2aRate" type="number" min="1" max="300" /></div>
+              <div class="field"><label>A2A 防死循环最大互聊轮次</label><input id="chA2aTurns" type="number" min="1" max="30" /></div>
+            </div>
+            <div class="field"><label>QQ 私聊白名单 OpenID（逗号分隔）</label><input id="chAllowFrom" type="text" /></div>
+            <div class="field-grid">
+              <div class="field-row"><span class="lbl">全局群聊默认需 @</span><label class="sw"><input id="chReqAt" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">启用 Markdown 支持</span><label class="sw"><input id="chMd" type="checkbox" /><span class="sw-track"></span></label></div>
+            </div>
+            <div class="item-box">
+              <div class="kv-k" style="margin-bottom:6px">按群独立配置（[channels.qqbot.groups]）</div>
+              <div id="qqGroupsList" class="list-col" style="gap:6px"></div>
+              <div class="row" style="margin-top:8px">
+                <input id="newGrpId" type="text" placeholder="群 OpenID" style="flex:2" />
+                <input id="newGrpName" type="text" placeholder="群备注名" style="flex:1" />
+                <button class="g-btn sm" onclick="addQqGroupRow()">新增群</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- 悬浮全局玻璃下拉菜单容器 -->
+<div id="globalDdMenu" class="g-dd-menu" role="listbox"></div>
+<div id="toast" class="toast"></div>
+
+<script>
+const API_BASE = window.location.pathname.replace(/\/console\/?$/, '').replace(/\/$/, '');
+const api = p => `${API_BASE}${p}`;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+let state = {
+  view: 'overview',
+  config: null,
+  telemetry: null,
+  sessions: [],
+  approvals: [],
+  sessionGrants: [],
+  audits: [],
+  knownUsers: [],
+  tools: [],
+  skills: [],
+  wsFiles: [],
+  curWsFile: null,
+  pendingImages: [],
+  qqGroupsDraft: {},
+  roleSim: 'owner_console',
+  ruleBucket: 'allow',
+  auditFilter: 'all',
+  qqDmPolicy: 'allowlist',
+  ownerId: '',
+};
+
+const VIEW_META = {
+  overview: ['总览与遥测', '512K KV-Cache · 实时遥测 · 跨主机算力调度'],
+  chat:     ['对话与会话', '多模态直通 Qwen4 · 实时思考流 · 角色身份模拟'],
+  security: ['权限与审批', 'RBAC 三档分级 · 三档审批闸门 · 污点追踪 · 审计日志'],
+  cron:     ['定时与心跳', '持久化提醒 · 静态 Cron · 静音心跳与凌晨做梦'],
+  memory:   ['记忆与文档', 'SQLite 记忆清理 · 人格与日记在线热编辑'],
+  tools:    ['工具与技能', '工具矩阵热启停 · SKILL.md 渐进加载索引'],
+  settings: ['全量热配置', '全分区原子热写 TOML · 零重启生效 · 凭据只读脱敏'],
+};
+
+/* ==================== Toast & Theme & Specular Tracking ==================== */
+let toastTimer = null;
+function toast(msg, kind = 'ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = `toast show ${kind}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 3200);
+}
+
+function initTheme() {
+  const saved = localStorage.getItem('cheshire_console_mode') || 'dark';
+  document.documentElement.setAttribute('data-mode', saved);
+  document.getElementById('themeBtn').textContent = saved === 'dark' ? '浅色外观' : '深色外观';
+}
+function toggleTheme() {
+  const cur = document.documentElement.getAttribute('data-mode') || 'dark';
+  const next = cur === 'dark' ? 'light' : 'dark';
+  document.documentElement.setAttribute('data-mode', next);
+  localStorage.setItem('cheshire_console_mode', next);
+  document.getElementById('themeBtn').textContent = next === 'dark' ? '浅色外观' : '深色外观';
+}
+
+document.addEventListener('pointermove', e => {
+  const card = e.target.closest?.('.g-card');
+  if (!card) return;
+  const r = card.getBoundingClientRect();
+  card.style.setProperty('--mx', `${e.clientX - r.left}px`);
+  card.style.setProperty('--my', `${e.clientY - r.top}px`);
+}, { passive: true });
+
+/* ==================== Animated Custom Glass Dropdown ==================== */
+let activeDd = null;
+function mountDropdown(containerId, options, value, onChange) {
+  const host = document.getElementById(containerId);
+  if (!host) return;
+  const curOpt = options.find(o => o.value === value) || options[0] || { value: '', label: '--' };
+  host.innerHTML = `
+    <button type="button" class="g-dd-trigger" aria-expanded="false">
+      <span class="g-dd-val">${esc(curOpt.label)}</span>
+      <svg class="g-dd-chev" viewBox="0 0 16 16" fill="none"><path d="M4 6l4 4 4-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>`;
+  const trigger = host.querySelector('.g-dd-trigger');
+  trigger.onclick = ev => {
+    ev.stopPropagation();
+    const menu = document.getElementById('globalDdMenu');
+    if (activeDd === trigger && menu.classList.contains('open')) {
+      closeDropdown();
+      return;
+    }
+    closeDropdown();
+    activeDd = trigger;
+    trigger.setAttribute('aria-expanded', 'true');
+    menu.innerHTML = options.map(o => `
+      <button type="button" class="g-dd-opt ${o.value === value ? 'selected' : ''}" data-val="${esc(o.value)}">
+        <span>${esc(o.label)}</span>
+        <span>${o.value === value ? '✓' : ''}</span>
+      </button>`).join('');
+    menu.querySelectorAll('.g-dd-opt').forEach(btn => {
+      btn.onclick = () => {
+        const v = btn.dataset.val;
+        closeDropdown();
+        mountDropdown(containerId, options, v, onChange);
+        onChange(v);
+      };
+    });
+    const rect = trigger.getBoundingClientRect();
+    menu.style.minWidth = `${Math.max(rect.width, 175)}px`;
+    menu.style.left = `${Math.min(rect.left, window.innerWidth - Math.max(rect.width, 195) - 10)}px`;
+    menu.style.top = `${rect.bottom + 6}px`;
+    menu.classList.add('open');
+  };
+}
+function closeDropdown() {
+  const menu = document.getElementById('globalDdMenu');
+  menu.classList.remove('open');
+  if (activeDd) activeDd.setAttribute('aria-expanded', 'false');
+  activeDd = null;
+}
+document.addEventListener('click', closeDropdown);
+window.addEventListener('resize', closeDropdown);
+
+function initStaticDropdowns() {
+  mountDropdown('roleSimDd', [
+    { value: 'owner_console', label: '主人私聊 (Console)' },
+    { value: 'owner_group',   label: '模拟主人在群聊' },
+    { value: 'trusted_group', label: '模拟信任用户群聊' },
+    { value: 'guest_group',   label: '模拟陌生群友 (Guest)' },
+  ], state.roleSim, v => {
+    state.roleSim = v;
+    if (v.endsWith('_group') && !document.getElementById('sessionInput').value.includes(':group:')) {
+      document.getElementById('sessionInput').value = 'console:group:sim';
+      document.getElementById('chatCurTitle').textContent = 'console:group:sim';
+    }
+  });
+  mountDropdown('ruleBucketDd', [
+    { value: 'allow', label: 'allow_rules (放行)' },
+    { value: 'ask',   label: 'ask_rules (审批)' },
+    { value: 'deny',  label: 'deny_rules (禁止)' },
+  ], state.ruleBucket, v => { state.ruleBucket = v; });
+  mountDropdown('auditFilterDd', [
+    { value: 'all', label: '全部决策' },
+    { value: 'ask', label: '待确认 (ask)' },
+    { value: 'deny', label: '拦截 (deny)' },
+    { value: 'approved', label: '已批准执行' },
+    { value: 'rejected', label: '已拒绝' },
+    { value: 'session_grant_allow', label: '会话规则放行' },
+    { value: 'rate_limited', label: '算力限流/让路' },
+  ], state.auditFilter, v => { state.auditFilter = v; renderAudits(); });
+}
+
+/* ==================== Navigation ==================== */
+function switchView(v) {
+  state.view = v;
+  document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
+  document.getElementById(`view-${v}`)?.classList.add('active');
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  const [title, sub] = VIEW_META[v] || ['控制台', ''];
+  document.getElementById('viewTitle').textContent = title;
+  document.getElementById('viewSub').textContent = sub;
+  if (v === 'security') { refreshSecurity(); probeCompute(); }
+  else if (v === 'cron') { refreshReminders(); refreshConfig(); }
+  else if (v === 'memory') { refreshMemoryStats(); searchMemoryChunks(); refreshWorkspaceFiles(); }
+  else if (v === 'tools') { refreshToolsAndSkills(); }
+  else if (v === 'settings') { refreshConfig(); }
+  else if (v === 'chat') { refreshSessions(); refreshSecurity(); }
+}
+
+async function reqJson(path, opts = {}) {
+  const r = await fetch(api(path), opts);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok && d.error) throw new Error(d.error);
+  return d;
+}
+
+/* ==================== Global Refresh ==================== */
+async function refreshAll() {
+  await Promise.allSettled([
+    refreshHealth(),
+    refreshTelemetry(),
+    refreshConfig(),
+    refreshSessions(),
+    refreshSecurity(),
+    refreshJobs(),
+    refreshAwareness(),
+    probeCompute(),
+    refreshMemoryStats(),
+  ]);
+}
+
+async function refreshHealth() {
+  try {
+    const h = await reqJson('/health');
+    document.getElementById('verPill').textContent = `v${h.version || '0.5.0'}`;
+    document.getElementById('sideAgentMeta').textContent = `${h.agent_id} · v${h.version || '0.5.0'}`;
+  } catch {}
+}
+
+async function refreshTelemetry() {
+  try {
+    const d = await reqJson('/api/telemetry');
+    state.telemetry = d;
+    document.getElementById('sideAgentName').textContent = d.agent_name || 'Cheshire Harness';
+    document.getElementById('rssPill').textContent = `${d.rss_mb.toFixed(1)} MB`;
+    document.getElementById('upPill').textContent = `运行 ${formatDur(d.uptime_secs)}`;
+    document.getElementById('dotQq').className = 'dot ' + (d.qqbot_connected ? 'ok' : 'warn');
+    document.getElementById('lblQq').textContent = d.qqbot_connected ? `在线(重连${d.qqbot_reconnects})` : '离线';
+
+    document.getElementById('ovRss').textContent = `${d.rss_mb.toFixed(1)} MB`;
+    document.getElementById('ovTurns').textContent = `总轮次 ${d.total_turns} · 活跃 ${d.active_turns}`;
+    document.getElementById('ovTtft').textContent = `${d.kv.last_ttft_ms} ms`;
+    document.getElementById('ovTok').textContent = `Prompt ${d.kv.last_prompt_tokens} / Cached ${d.kv.last_cached_tokens}`;
+    const kvTot = (d.kv.prefix_hits || 0) + (d.kv.prefix_misses || 0);
+    const kvPct = kvTot > 0 ? ((d.kv.prefix_hits / kvTot) * 100).toFixed(1) + '%' : '--';
+    document.getElementById('ovKv').textContent = `${d.kv.prefix_hits} / ${d.kv.prefix_misses}`;
+    document.getElementById('ovKvRate').textContent = `冻结前缀稳定率 ${kvPct}`;
+    document.getElementById('ovRecall').textContent = `${d.last_vector_hits ?? 0} → ${d.last_recall_candidates ?? 0} → ${d.last_recall_kept ?? 0}`;
+    document.getElementById('ovRerank').textContent = `重排 ${d.rerank_calls ?? 0} 次 · ${d.last_rerank_ms ?? 0}ms`;
+    document.getElementById('ovHb').textContent = `${d.silent_heartbeats} / ${d.woken_heartbeats}`;
+    document.getElementById('ovBg').textContent = `${d.background_jobs_active ?? 0} / ${d.idle_consolidations ?? 0}`;
+    document.getElementById('ovOwnerAct').textContent = `主人活跃轮次: ${d.owner_active_turns ?? 0}`;
+    document.getElementById('ovSha').textContent = d.kv.frozen_prefix_sha256 || '--';
+    document.getElementById('ovHookSnap').textContent = d.last_hook_state || '尚未触发外置 Hook';
+    renderTraces(d.recent_tools || []);
+  } catch (e) { console.error(e); }
+}
+
+function formatDur(sec) {
+  sec = Math.max(0, Number(sec) || 0);
+  if (sec < 60) return `${sec}s`;
+  if (sec < 3600) return `${Math.floor(sec/60)}m ${sec%60}s`;
+  const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60);
+  return `${h}h ${m}m`;
+}
+
+function renderTraces(items) {
+  const el = document.getElementById('ovTraceList');
+  el.innerHTML = items.slice().reverse().map(t => `
+    <div class="item-box">
+      <div class="between">
+        <div class="row">
+          <span class="pill ${t.is_error ? 'bad' : 'ok'}">${esc(t.tool_name)}</span>
+          <span class="mono" style="color:var(--ink-faint)">${esc(t.session_id)}</span>
+        </div>
+        <span class="mono" style="color:var(--ink-dim)">${t.duration_ms}ms</span>
+      </div>
+      <div class="mono" style="color:var(--ink-dim)">${esc(t.preview || '')}</div>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">暂无工具调用记录</div>';
+}
+
+async function refreshJobs() {
+  try {
+    const d = await reqJson('/api/jobs');
+    document.getElementById('ovJobList').innerHTML = (d.jobs || []).slice().reverse().map(j => `
+      <div class="item-box">
+        <div class="between">
+          <strong>${esc(j.id)} (${esc(j.task_type)})</strong>
+          <span class="pill ${j.status==='completed'?'ok':j.status==='failed'?'bad':'warn'}">${esc(j.status)}</span>
+        </div>
+        <div class="mono" style="color:var(--ink-dim)">${esc(j.result_preview || j.description)}</div>
+      </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">暂无后台异步任务</div>';
+  } catch {}
+}
+
+async function refreshAwareness() {
+  try {
+    const d = await reqJson('/api/awareness');
+    document.getElementById('ovAwareList').innerHTML = (d.items || []).map(a => `
+      <div class="item-box">
+        <span class="pill">${esc(a.source)}</span>
+        <div class="mono" style="color:var(--ink-dim)">${esc(a.summary)}</div>
+      </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">当前无活跃静默感知</div>';
+  } catch {}
+}
+async function clearAwareness() {
+  await fetch(api('/api/awareness'), { method: 'DELETE' });
+  toast('已清空静默环境感知池');
+  refreshAwareness();
+}
+
+async function triggerHeartbeat() {
+  try {
+    const d = await reqJson('/api/hooks/heartbeat', { method: 'POST' });
+    toast(d.woke ? `心跳唤醒通过：${d.detail}` : `心跳静默跳过：${d.detail}`);
+    refreshTelemetry();
+  } catch (e) { toast(`心跳测试失败: ${e.message}`, 'bad'); }
+}
+
+async function probeCompute() {
+  try {
+    const d = await reqJson('/api/security/compute');
+    const lblMap = { idle: '全局空闲', moderate: '中度负载', heavy_busy: '长任务让路' };
+    const dotMap = { idle: 'ok', moderate: 'warn', heavy_busy: 'bad' };
+    document.getElementById('dotCompute').className = 'dot ' + (dotMap[d.level] || 'ok');
+    document.getElementById('lblCompute').textContent = lblMap[d.level] || d.level;
+    document.getElementById('ovCompute').textContent = lblMap[d.level] || d.level;
+    document.getElementById('ovComputeSub').textContent = d.detail || '';
+    document.getElementById('cgLiveDetail').textContent = `[${lblMap[d.level] || d.level}] ${d.detail}`;
+  } catch {}
+}
+
+/* ==================== Full Config Hydration & Hot Save ==================== */
+async function refreshConfig() {
+  try {
+    const c = await reqJson('/api/config');
+    state.config = c;
+    state.ownerId = (c.security?.owner_ids || [])[0] || '';
+
+    // Security switches & compute guard
+    const s = c.security || {};
+    document.getElementById('secApproval').checked = !!s.approval_enabled;
+    document.getElementById('secTaint').checked = !!s.taint_escalation;
+    document.getElementById('secNonOwnerRo').checked = !!s.group_non_owner_readonly;
+    document.getElementById('secGuestCompute').checked = !!s.guest_allow_safe_compute;
+    document.getElementById('secProtectPath').checked = !!s.protect_sensitive_paths;
+    document.getElementById('secBlockShell').checked = !!s.block_dangerous_shell;
+    document.getElementById('secFrame').checked = !!s.frame_untrusted_content;
+    document.getElementById('secRedact').checked = !!s.redact_known_secrets;
+    document.getElementById('secAprTtl').value = s.approval_ttl_secs ?? 120;
+    document.getElementById('secAllowedTargets').value = (s.allowed_send_targets || []).join(', ');
+    renderRuleChips(s);
+
+    const cg = s.compute_guard || {};
+    document.getElementById('cgEnabled').checked = !!cg.enabled;
+    document.getElementById('cgBusyPct').value = cg.gpu_busy_threshold_pct ?? 65;
+    document.getElementById('cgModPct').value = cg.gpu_moderate_threshold_pct ?? 30;
+    document.getElementById('cgTrIdleB').value = cg.trusted_idle_burst ?? 5;
+    document.getElementById('cgTrIdleR').value = cg.trusted_idle_refill_secs ?? 90;
+    document.getElementById('cgTrModB').value = cg.trusted_moderate_burst ?? 2;
+    document.getElementById('cgTrModR').value = cg.trusted_moderate_refill_secs ?? 180;
+    document.getElementById('cgGuIdleB').value = cg.guest_idle_burst ?? 2;
+    document.getElementById('cgGuIdleR').value = cg.guest_idle_refill_secs ?? 300;
+
+    // Hooks & Cron
+    const hk = c.hooks || {};
+    document.getElementById('hkHbOn').checked = !!hk.heartbeat_enabled;
+    document.getElementById('hkHbInt').value = hk.heartbeat_interval_secs ?? 990;
+    document.getElementById('hkHbJit').value = hk.heartbeat_jitter_secs ?? 510;
+    document.getElementById('hkWakeTarget').value = hk.wake_target_session || '';
+    document.getElementById('hkDreamOn').checked = !!hk.dream_enabled;
+    document.getElementById('hkDreamH').value = hk.dream_hour ?? 3;
+    document.getElementById('hkDreamM').value = hk.dream_minute ?? 0;
+    document.getElementById('hkDreamGit').checked = !!hk.dream_git_snapshot;
+    renderCronList(c.cron || []);
+
+    // Companion
+    const cp = c.companion || {};
+    document.getElementById('cDeb').value = cp.debounce_ms ?? 6000;
+    document.getElementById('cDebMax').value = cp.debounce_max_ms ?? 30000;
+    document.getElementById('cBubMin').value = cp.bubble_min_delay_ms ?? 350;
+    document.getElementById('cBubMax').value = cp.bubble_max_delay_ms ?? 1100;
+    document.getElementById('cBubCnt').value = cp.bubble_max_count ?? 4;
+    document.getElementById('cGrpCool').value = cp.group_turn_cooldown_secs ?? 12;
+    document.getElementById('cIdleSec').value = cp.idle_consolidate_secs ?? 180;
+    document.getElementById('cIdleTurns').value = cp.idle_consolidate_min_turns ?? 4;
+    document.getElementById('cInterrupt').checked = !!cp.interrupt_on_new_message;
+    document.getElementById('cBubSplit').checked = !!cp.bubble_split;
+    document.getElementById('cStreamBub').checked = !!cp.stream_bubbles;
+    document.getElementById('cTtsTag').checked = !!cp.tts_auto_tagged;
+    document.getElementById('cIdleOn').checked = !!cp.idle_consolidate_enabled;
+
+    // Agent / LLM / Multimodal
+    const ag = c.agent || {}, ll = c.llm || {}, mm = c.multimodal || {};
+    document.getElementById('mAgentName').value = ag.name || '';
+    document.getElementById('mLlmModel').value = ll.model || '';
+    document.getElementById('mMaxTok').value = ll.max_tokens ?? 8192;
+    document.getElementById('mTemp').value = ll.temperature ?? '';
+    document.getElementById('mMaxSteps').value = ag.max_tool_steps ?? 16;
+    document.getElementById('mTimeout').value = ll.timeout_secs ?? 300;
+    document.getElementById('mCompactTrig').value = ag.compact_trigger_tokens ?? 380000;
+    document.getElementById('mKeepRecent').value = ag.keep_recent_messages ?? 24;
+    document.getElementById('mVisEdge').value = ll.vision_max_edge ?? 1568;
+    document.getElementById('mVisQual').value = ll.vision_jpeg_quality ?? 85;
+    document.getElementById('mTtsVoice').value = mm.breeze_voice || '';
+    document.getElementById('mAsrModel').value = mm.asr_model || '';
+    document.getElementById('mReadonlyEndpoints').textContent =
+      `LLM: ${ll.base_url} (Key:${ll.has_api_key?'已配置':'未设'}) | TTS: ${mm.breeze_url||'-'} | ASR: ${mm.asr_url||'-'} | Comfy: ${mm.comfy_url||'-'}`;
+
+    // Memory & Web
+    const me = c.memory || {}, wb = c.web || {};
+    document.getElementById('mwAutoRecall').checked = !!me.auto_recall;
+    document.getElementById('mwEmbBg').checked = !!me.embedding_bg_enabled;
+    document.getElementById('mwCand').value = me.recall_candidates ?? 20;
+    document.getElementById('mwTopK').value = me.recall_top_k ?? 4;
+    document.getElementById('mwMinChars').value = me.recall_min_query_chars ?? 4;
+    document.getElementById('mwRrMin').value = me.rerank_min_score ?? -1.0;
+    document.getElementById('mwEmbBatch').value = me.embedding_bg_batch_size ?? 16;
+    document.getElementById('mwRrTimeout').value = me.rerank_timeout_secs ?? 8;
+    document.getElementById('mwWebOn').checked = !!wb.enabled;
+    document.getElementById('mwJina').checked = !!wb.jina_reader_enabled;
+    document.getElementById('mwWebTimeout').value = wb.timeout_secs ?? 20;
+    document.getElementById('mwWebChars').value = wb.max_fetch_chars ?? 12000;
+
+    // Channels
+    const qq = c.channels?.qqbot || {}, a2a = c.channels?.a2a || {};
+    state.qqDmPolicy = qq.dm_policy || 'allowlist';
+    mountDropdown('qqDmPolicyDd', [
+      { value: 'allowlist', label: 'allowlist（仅白名单私聊）' },
+      { value: 'open',      label: 'open（开放私聊）' },
+    ], state.qqDmPolicy, v => { state.qqDmPolicy = v; });
+    document.getElementById('chMaxAttMb').value = Math.round((qq.max_attachment_bytes || 52428800) / (1024*1024));
+    document.getElementById('chAllowFrom').value = (qq.allow_from || []).join(', ');
+    document.getElementById('chReqAt').checked = !!qq.require_mention_in_group;
+    document.getElementById('chMd').checked = !!qq.markdown_support;
+    document.getElementById('chA2aRate').value = a2a.rate_limit_per_minute ?? 60;
+    document.getElementById('chA2aTurns').value = a2a.max_auto_turns ?? 6;
+    state.qqGroupsDraft = JSON.parse(JSON.stringify(qq.groups || {}));
+    renderQqGroups();
+  } catch (e) { console.error(e); }
+}
+
+async function patchConfig(body, msg = '配置已热保存生效') {
+  try {
+    await reqJson('/api/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
+    });
+    toast(msg);
+    await refreshConfig();
+  } catch (e) { toast(`保存失败: ${e.message}`, 'bad'); }
+}
+
+function saveSecurityCore() {
+  const targets = document.getElementById('secAllowedTargets').value.split(',').map(s=>s.trim()).filter(Boolean);
+  patchConfig({
+    security: {
+      approval_enabled: document.getElementById('secApproval').checked,
+      taint_escalation: document.getElementById('secTaint').checked,
+      group_non_owner_readonly: document.getElementById('secNonOwnerRo').checked,
+      guest_allow_safe_compute: document.getElementById('secGuestCompute').checked,
+      protect_sensitive_paths: document.getElementById('secProtectPath').checked,
+      block_dangerous_shell: document.getElementById('secBlockShell').checked,
+      frame_untrusted_content: document.getElementById('secFrame').checked,
+      redact_known_secrets: document.getElementById('secRedact').checked,
+      approval_ttl_secs: Number(document.getElementById('secAprTtl').value),
+      allowed_send_targets: targets,
+    }
+  }, '安全总控参数已热生效');
+}
+
+function saveComputeGuard() {
+  patchConfig({
+    security: {
+      compute_guard: {
+        enabled: document.getElementById('cgEnabled').checked,
+        gpu_busy_threshold_pct: Number(document.getElementById('cgBusyPct').value),
+        gpu_moderate_threshold_pct: Number(document.getElementById('cgModPct').value),
+        trusted_idle_burst: Number(document.getElementById('cgTrIdleB').value),
+        trusted_idle_refill_secs: Number(document.getElementById('cgTrIdleR').value),
+        trusted_moderate_burst: Number(document.getElementById('cgTrModB').value),
+        trusted_moderate_refill_secs: Number(document.getElementById('cgTrModR').value),
+        guest_idle_burst: Number(document.getElementById('cgGuIdleB').value),
+        guest_idle_refill_secs: Number(document.getElementById('cgGuIdleR').value),
+      }
+    }
+  }, '跨主机算力限流策略已热生效');
+}
+
+function saveHooksConfig() {
+  patchConfig({
+    hooks: {
+      heartbeat_enabled: document.getElementById('hkHbOn').checked,
+      heartbeat_interval_secs: Number(document.getElementById('hkHbInt').value),
+      heartbeat_jitter_secs: Number(document.getElementById('hkHbJit').value),
+      wake_target_session: document.getElementById('hkWakeTarget').value.trim(),
+      dream_enabled: document.getElementById('hkDreamOn').checked,
+      dream_hour: Number(document.getElementById('hkDreamH').value),
+      dream_minute: Number(document.getElementById('hkDreamM').value),
+      dream_git_snapshot: document.getElementById('hkDreamGit').checked,
+    }
+  }, '心跳与做梦调度参数已热保存');
+}
+
+function saveCompanionCfg() {
+  patchConfig({
+    companion: {
+      debounce_ms: Number(document.getElementById('cDeb').value),
+      debounce_max_ms: Number(document.getElementById('cDebMax').value),
+      bubble_min_delay_ms: Number(document.getElementById('cBubMin').value),
+      bubble_max_delay_ms: Number(document.getElementById('cBubMax').value),
+      bubble_max_count: Number(document.getElementById('cBubCnt').value),
+      group_turn_cooldown_secs: Number(document.getElementById('cGrpCool').value),
+      idle_consolidate_secs: Number(document.getElementById('cIdleSec').value),
+      idle_consolidate_min_turns: Number(document.getElementById('cIdleTurns').value),
+      interrupt_on_new_message: document.getElementById('cInterrupt').checked,
+      bubble_split: document.getElementById('cBubSplit').checked,
+      stream_bubbles: document.getElementById('cStreamBub').checked,
+      tts_auto_tagged: document.getElementById('cTtsTag').checked,
+      idle_consolidate_enabled: document.getElementById('cIdleOn').checked,
+    }
+  }, '陪伴与节奏参数已热生效');
+}
+
+function saveModelCfg() {
+  const tempRaw = document.getElementById('mTemp').value.trim();
+  patchConfig({
+    agent: {
+      name: document.getElementById('mAgentName').value.trim(),
+      max_tool_steps: Number(document.getElementById('mMaxSteps').value),
+      compact_trigger_tokens: Number(document.getElementById('mCompactTrig').value),
+      keep_recent_messages: Number(document.getElementById('mKeepRecent').value),
+    },
+    llm: {
+      model: document.getElementById('mLlmModel').value.trim(),
+      max_tokens: Number(document.getElementById('mMaxTok').value),
+      timeout_secs: Number(document.getElementById('mTimeout').value),
+      temperature: tempRaw === '' ? null : Number(tempRaw),
+      vision_max_edge: Number(document.getElementById('mVisEdge').value),
+      vision_jpeg_quality: Number(document.getElementById('mVisQual').value),
+    },
+    multimodal: {
+      breeze_voice: document.getElementById('mTtsVoice').value.trim(),
+      asr_model: document.getElementById('mAsrModel').value.trim(),
+    }
+  }, '模型与多模态配置已热保存');
+}
+
+function saveMemoryWebCfg() {
+  patchConfig({
+    memory: {
+      auto_recall: document.getElementById('mwAutoRecall').checked,
+      embedding_bg_enabled: document.getElementById('mwEmbBg').checked,
+      recall_candidates: Number(document.getElementById('mwCand').value),
+      recall_top_k: Number(document.getElementById('mwTopK').value),
+      recall_min_query_chars: Number(document.getElementById('mwMinChars').value),
+      rerank_min_score: Number(document.getElementById('mwRrMin').value),
+      embedding_bg_batch_size: Number(document.getElementById('mwEmbBatch').value),
+      rerank_timeout_secs: Number(document.getElementById('mwRrTimeout').value),
+    },
+    web: {
+      enabled: document.getElementById('mwWebOn').checked,
+      jina_reader_enabled: document.getElementById('mwJina').checked,
+      timeout_secs: Number(document.getElementById('mwWebTimeout').value),
+      max_fetch_chars: Number(document.getElementById('mwWebChars').value),
+    }
+  }, '记忆检索与联网参数已热生效');
+}
+
+function renderQqGroups() {
+  const entries = Object.entries(state.qqGroupsDraft || {});
+  document.getElementById('qqGroupsList').innerHTML = entries.map(([gid, g]) => `
+    <div class="between" style="padding:5px 8px;border-radius:10px;background:rgba(255,255,255,0.03)">
+      <div><strong>${esc(g.name || '未命名群')}</strong> <span class="mono" style="color:var(--ink-faint)">${esc(gid)}</span></div>
+      <div class="row">
+        <label style="font-size:11.5px;color:var(--ink-dim);display:flex;align-items:center;gap:4px">
+          <input type="checkbox" ${g.require_mention ? 'checked' : ''} onchange="state.qqGroupsDraft['${esc(gid)}'].require_mention = this.checked" /> 需@触发
+        </label>
+        <button class="g-btn sm danger" onclick="delete state.qqGroupsDraft['${esc(gid)}']; renderQqGroups()">删</button>
+      </div>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">尚未单独配置群策略</div>';
+}
+function addQqGroupRow() {
+  const id = document.getElementById('newGrpId').value.trim();
+  const name = document.getElementById('newGrpName').value.trim();
+  if (!id) return toast('请填写群 OpenID', 'bad');
+  state.qqGroupsDraft[id] = { name: name || '新群', require_mention: false };
+  document.getElementById('newGrpId').value = '';
+  document.getElementById('newGrpName').value = '';
+  renderQqGroups();
+}
+function saveChannelsCfg() {
+  const allowFrom = document.getElementById('chAllowFrom').value.split(',').map(s=>s.trim()).filter(Boolean);
+  patchConfig({
+    channels: {
+      qqbot: {
+        dm_policy: state.qqDmPolicy,
+        allow_from: allowFrom,
+        require_mention_in_group: document.getElementById('chReqAt').checked,
+        markdown_support: document.getElementById('chMd').checked,
+        max_attachment_bytes: Number(document.getElementById('chMaxAttMb').value) * 1024 * 1024,
+        groups: state.qqGroupsDraft,
+      },
+      a2a: {
+        rate_limit_per_minute: Number(document.getElementById('chA2aRate').value),
+        max_auto_turns: Number(document.getElementById('chA2aTurns').value),
+      }
+    }
+  }, '通道与群策略已热生效');
+}
+
+/* ==================== Security, Approvals, Rules, Users & Audit ==================== */
+async function refreshSecurity() {
+  try {
+    const [aprs, users, audits] = await Promise.all([
+      reqJson('/api/approvals'),
+      reqJson('/api/security/users?limit=40'),
+      reqJson('/api/security/audit?limit=80'),
+    ]);
+    state.approvals = aprs.approvals || [];
+    state.sessionGrants = aprs.session_grants || [];
+    state.knownUsers = users.known_users || [];
+    state.audits = audits.audits || [];
+    renderApprovals();
+    renderSessionGrants();
+    renderUsers(users);
+    renderAudits();
+  } catch (e) { console.error(e); }
+}
+
+function renderApprovals() {
+  const list = state.approvals;
+  const badge = document.getElementById('navAprBadge');
+  badge.style.display = list.length ? 'inline-block' : 'none';
+  badge.textContent = list.length;
+
+  const banner = document.getElementById('globalAprBanner');
+  banner.classList.toggle('show', list.length > 0 && state.view !== 'security');
+  if (list.length > 0) {
+    document.getElementById('globalAprText').textContent =
+      `共 ${list.length} 条待批：${list[0].id} · ${list[0].risk_label} (${list[0].summary})`;
+  }
+
+  const renderCards = (prefix) => list.map(a => {
+    const leftSec = Math.max(0, Math.round((new Date(a.expires_at).getTime() - Date.now()) / 1000));
+    const ruleInputId = `${prefix}-rule-${a.id}`;
+    return `
+      <div class="item-box" style="border-color:rgba(248,113,113,0.38)">
+        <div class="between">
+          <div class="row">
+            <span class="pill bad">${esc(a.id)}</span>
+            <span class="pill warn">${esc(a.risk_label)}</span>
+            ${a.tainted ? '<span class="pill violet">污点态</span>' : ''}
+            ${a.is_credential ? '<span class="pill bad">凭据仅限单次</span>' : ''}
+          </div>
+          <span class="mono" style="color:var(--warn)">剩余 ${leftSec}s</span>
+        </div>
+        <div class="mono" style="color:var(--ink);font-weight:600">${esc(a.summary)}</div>
+        <div style="font-size:12px;color:var(--ink-dim)">${esc(a.reason)} · 会话 <span class="mono">${esc(a.session_id)}</span></div>
+        ${!a.is_credential ? `
+          <div class="field" style="margin-top:2px">
+            <label>同类/永久放行规则（可微调）</label>
+            <input id="${ruleInputId}" type="text" class="mono" value="${esc(a.suggested_rule || a.tool_name)}" />
+          </div>` : ''}
+        <div class="row" style="margin-top:4px">
+          <button class="g-btn sm ok" onclick="approveTicket('${esc(a.id)}','once','${ruleInputId}')">仅本次放行</button>
+          ${!a.is_credential ? `
+            <button class="g-btn sm primary" onclick="approveTicket('${esc(a.id)}','session','${ruleInputId}')">本会话同类放行</button>
+            <button class="g-btn sm warn" onclick="approveTicket('${esc(a.id)}','always','${ruleInputId}')">永久写入 allow_rules</button>
+          ` : ''}
+          <button class="g-btn sm danger" onclick="rejectTicket('${esc(a.id)}')">拒绝</button>
+        </div>
+      </div>`;
+  }).join('') || '<div class="mono" style="color:var(--ink-faint)">当前没有待确认的审批单</div>';
+
+  document.getElementById('pendingAprList').innerHTML = renderCards('sec');
+  document.getElementById('chatAprList').innerHTML = renderCards('chat');
+}
+
+async function approveTicket(id, scope, ruleInputId) {
+  const ruleEl = document.getElementById(ruleInputId);
+  const rule = ruleEl ? ruleEl.value.trim() : null;
+  try {
+    const d = await reqJson(`/api/approvals/${encodeURIComponent(id)}/approve`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ scope, rule: rule || undefined })
+    });
+    toast(`审批单 ${id} 已按「${scope}」执行完成`);
+    if (state.view === 'chat' && d.reply) {
+      appendBubble('assistant', d.reply);
+    }
+    await Promise.all([refreshSecurity(), refreshConfig()]);
+  } catch (e) { toast(`审批失败: ${e.message}`, 'bad'); }
+}
+
+async function rejectTicket(id) {
+  try {
+    await reqJson(`/api/approvals/${encodeURIComponent(id)}/reject`, { method: 'POST' });
+    toast(`已拒绝并取消审批单 ${id}`);
+    await refreshSecurity();
+  } catch (e) { toast(`驳回失败: ${e.message}`, 'bad'); }
+}
+
+function renderSessionGrants() {
+  const list = state.sessionGrants;
+  document.getElementById('sessionGrantList').innerHTML = list.map(g => `
+    <div class="item-box">
+      <div class="between">
+        <div>
+          <span class="pill violet">${esc(g.rule)}</span>
+          <div class="mono" style="color:var(--ink-faint);margin-top:4px">会话: ${esc(g.session_id)}</div>
+        </div>
+        <button class="g-btn sm danger" onclick="revokeSessionGrant('${esc(g.session_id)}','${esc(g.rule)}')">撤销</button>
+      </div>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">当前无生效中的本会话临时放行规则</div>';
+}
+
+async function revokeSessionGrant(sessionId, rule) {
+  await reqJson('/api/approvals/session-grants', {
+    method: 'DELETE', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ session_id: sessionId || undefined, rule: rule || undefined })
+  });
+  toast('已撤销会话临时放行规则');
+  refreshSecurity();
+}
+
+function renderRuleChips(sec) {
+  const make = (bucket, arr) => (arr || []).map(r =>
+    `<span class="chip"><span class="mono">${esc(r)}</span><button onclick="removeSecurityRule('${bucket}','${esc(r)}')">×</button></span>`
+  ).join('') || '<span class="mono" style="color:var(--ink-faint)">无</span>';
+  document.getElementById('allowRuleChips').innerHTML = make('allow', sec.allow_rules);
+  document.getElementById('askRuleChips').innerHTML = make('ask', sec.ask_rules);
+  document.getElementById('denyRuleChips').innerHTML = make('deny', sec.deny_rules);
+}
+
+async function addSecurityRule() {
+  const rule = document.getElementById('newRuleInput').value.trim();
+  if (!rule) return toast('请输入规则内容', 'bad');
+  try {
+    await reqJson('/api/security/rules', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ bucket: state.ruleBucket, op: 'add', rule })
+    });
+    document.getElementById('newRuleInput').value = '';
+    toast(`已添加到 ${state.ruleBucket}_rules`);
+    refreshConfig();
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+async function removeSecurityRule(bucket, rule) {
+  await reqJson('/api/security/rules', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ bucket, op: 'remove', rule })
+  });
+  toast(`已移除规则 ${rule}`);
+  refreshConfig();
+}
+
+function renderUsers(u) {
+  const trusted = u.trusted_user_ids || [];
+  const owners = u.owner_ids || [];
+  const aliases = u.user_aliases || {};
+  document.getElementById('trustedChipList').innerHTML = trusted.map(uid => `
+    <span class="chip">
+      <strong>${esc(aliases[uid] || '未命名')}</strong>
+      <span class="mono" style="color:var(--ink-faint)">${esc(uid)}</span>
+      <button title="撤销信任" onclick="manageUser('revoke','${esc(uid)}')">×</button>
+    </span>`).join('') || '<span class="mono" style="color:var(--ink-faint)">暂无信任用户（可在群里 @机器人 + @某人 授权，或在此添加）</span>';
+
+  document.getElementById('knownUserList').innerHTML = (u.known_users || []).map(k => {
+    const isOwner = owners.includes(k.user_id);
+    const isTrusted = trusted.includes(k.user_id);
+    const al = aliases[k.user_id] || k.alias || '';
+    return `
+      <div class="item-box">
+        <div class="between">
+          <div class="row">
+            <span class="pill ${isOwner?'ok':isTrusted?'violet':'dim'}">${isOwner?'Owner':isTrusted?'TrustedUser':'Guest'}</span>
+            <strong>${esc(al || k.observed_name || '未绑定称呼')}</strong>
+            <span class="mono" style="color:var(--ink-faint)">${esc(k.user_id)}</span>
+          </div>
+          ${!isOwner ? `
+            <div class="row">
+              ${isTrusted
+                ? `<button class="g-btn sm danger" onclick="manageUser('revoke','${esc(k.user_id)}')">撤权</button>`
+                : `<button class="g-btn sm ok" onclick="manageUser('grant','${esc(k.user_id)}','${esc(al)}')">授予信任</button>`}
+              <button class="g-btn sm" onclick="promptAlias('${esc(k.user_id)}','${esc(al)}')">改称呼</button>
+            </div>` : ''}
+        </div>
+        <div class="mono" style="color:var(--ink-dim)">群: ${esc(k.last_group_id || '-')} · 最近发言: ${esc(k.last_snippet || '-')}</div>
+      </div>`;
+  }).join('') || '<div class="mono" style="color:var(--ink-faint)">尚无记录（QQ 群有人发言后会自动入库）</div>';
+}
+
+async function manageUser(action, userId, alias) {
+  try {
+    await reqJson('/api/security/users', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, user_id: userId, alias: alias || undefined })
+    });
+    toast(action === 'grant' ? '已授予信任权限并持久化' : action === 'revoke' ? '已撤销信任权限' : '已更新称呼别名');
+    await Promise.all([refreshSecurity(), refreshConfig()]);
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+function grantUserFromForm() {
+  const uid = document.getElementById('newUserUid').value.trim();
+  const al = document.getElementById('newUserAlias').value.trim();
+  if (!uid) return toast('请填写目标 OpenID', 'bad');
+  document.getElementById('newUserUid').value = '';
+  document.getElementById('newUserAlias').value = '';
+  manageUser('grant', uid, al);
+}
+
+function promptAlias(uid, cur) {
+  const next = window.prompt(`为 ${uid} 设置人类可读称呼（留空清除）：`, cur || '');
+  if (next === null) return;
+  manageUser('bind_alias', uid, next.trim());
+}
+
+function renderAudits() {
+  const f = state.auditFilter;
+  const rows = state.audits.filter(a => {
+    if (f === 'all') return true;
+    if (f === 'approved') return a.decision.startsWith('approved');
+    return a.decision === f;
+  });
+  const clsMap = d => d === 'deny' || d === 'rejected' ? 'bad' : (d === 'ask' || d === 'rate_limited' ? 'warn' : (d.startsWith('approved') || d === 'session_grant_allow' ? 'violet' : 'ok'));
+  document.getElementById('auditList').innerHTML = rows.map(a => `
+    <div class="item-box">
+      <div class="between">
+        <div class="row">
+          <span class="pill ${clsMap(a.decision)}">${esc(a.decision)}</span>
+          <span class="pill dim">${esc(a.actor_role)}</span>
+          <strong>${esc(a.tool_name)}</strong>
+          ${a.tainted ? '<span class="pill warn">污点</span>' : ''}
+        </div>
+        <span class="mono" style="color:var(--ink-faint)">${new Date(a.timestamp).toLocaleString('zh-CN')}</span>
+      </div>
+      <div class="mono" style="color:var(--ink)">${esc(a.args_preview)}</div>
+      <div style="font-size:11.5px;color:var(--ink-dim)">${esc(a.reason)} · ${esc(a.session_id)}</div>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">暂无匹配审计记录</div>';
+}
+
+/* ==================== Reminders & Cron ==================== */
+async function refreshReminders() {
+  try {
+    const inc = document.getElementById('remShowDone')?.checked ? 'true' : 'false';
+    const d = await reqJson(`/api/reminders?include_done=${inc}`);
+    document.getElementById('remList').innerHTML = (d.reminders || []).map(r => `
+      <div class="item-box">
+        <div class="between">
+          <div class="row">
+            <span class="pill ${r.status==='pending'?'ok':'dim'}">${esc(r.status)}</span>
+            <strong>${esc(r.title)}</strong>
+            ${r.repeat_spec ? `<span class="pill violet">重复: ${esc(r.repeat_spec)}</span>` : ''}
+          </div>
+          ${r.status==='pending' ? `<button class="g-btn sm danger" onclick="cancelReminder('${esc(r.id)}')">取消</button>` : ''}
+        </div>
+        <div style="font-size:12.5px;color:var(--ink-dim)">${esc(r.message)}</div>
+        <div class="mono" style="color:var(--ink-faint)">触发: ${new Date(r.fire_at).toLocaleString('zh-CN')} · 目标: ${esc(r.session_id)} · ${esc(r.id)}</div>
+      </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">暂无定时提醒</div>';
+  } catch {}
+}
+
+async function createReminder() {
+  const payload = {
+    title: document.getElementById('remTitle').value.trim(),
+    message: document.getElementById('remMsg').value.trim(),
+    target_session: document.getElementById('remTarget').value.trim() || undefined,
+    delay_minutes: document.getElementById('remDelay').value ? Number(document.getElementById('remDelay').value) : undefined,
+    fire_at: document.getElementById('remFireAt').value.trim() || undefined,
+    repeat: document.getElementById('remRepeat').value.trim() || undefined,
+  };
+  try {
+    await reqJson('/api/reminders', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    document.getElementById('remTitle').value = '';
+    document.getElementById('remMsg').value = '';
+    toast('已创建持久化提醒');
+    refreshReminders();
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+async function cancelReminder(id) {
+  await reqJson(`/api/reminders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  toast(`已取消提醒 ${id}`);
+  refreshReminders();
+}
+
+function renderCronList(list) {
+  document.getElementById('cronList').innerHTML = list.map(c => `
+    <div class="item-box">
+      <div class="between">
+        <div class="row">
+          <strong>${esc(c.name)}</strong>
+          <span class="pill">${esc(c.schedule)}</span>
+          ${c.silent ? '<span class="pill dim">静默</span>' : ''}
+        </div>
+        <div class="row">
+          <label class="sw"><input type="checkbox" ${c.enabled ? 'checked' : ''} onchange="toggleCron('${esc(c.name)}', this.checked)" /><span class="sw-track"></span></label>
+          <button class="g-btn sm danger" onclick="deleteCron('${esc(c.name)}')">删</button>
+        </div>
+      </div>
+      <div class="mono" style="color:var(--ink-dim)">${esc(c.target_session)} · ${esc(c.prompt)}</div>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">当前无静态 [[cron]] 任务</div>';
+}
+
+async function upsertCronJob() {
+  const job = {
+    name: document.getElementById('cronName').value.trim(),
+    schedule: document.getElementById('cronSched').value.trim(),
+    target_session: document.getElementById('cronTarget').value.trim(),
+    prompt: document.getElementById('cronPrompt').value.trim(),
+    silent: document.getElementById('cronSilent').checked,
+    enabled: true,
+  };
+  if (!job.name || !job.schedule || !job.target_session || !job.prompt) return toast('请完整填写 Cron 任务字段', 'bad');
+  await reqJson('/api/cron', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'upsert', job })
+  });
+  toast(`已保存静态 Cron「${job.name}」`);
+  refreshConfig();
+}
+async function toggleCron(name, enabled) {
+  await reqJson('/api/cron', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'toggle', name, enabled })
+  });
+  toast(`Cron「${name}」已${enabled ? '启用' : '停用'}`);
+}
+async function deleteCron(name) {
+  await reqJson('/api/cron', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ op: 'delete', name })
+  });
+  toast(`已删除 Cron「${name}」`);
+  refreshConfig();
+}
+
+/* ==================== Memory & Workspace Editor ==================== */
+async function refreshMemoryStats() {
+  try {
+    const d = await reqJson('/api/memory/stats');
+    const pct = d.total > 0 ? Math.min(100, (d.embedded / d.total) * 100) : 100;
+    document.getElementById('ovVec').textContent = `${d.embedded} / ${d.total}`;
+    document.getElementById('ovVecModel').textContent = d.model || '--';
+    document.getElementById('memVecBadge').textContent = `已向量化 ${d.embedded} / ${d.total} (${pct.toFixed(1)}%)`;
+    document.getElementById('memVecProg').style.width = `${pct}%`;
+  } catch {}
+}
+
+async function searchMemoryChunks() {
+  const q = document.getElementById('memSearchInput').value.trim();
+  const d = await reqJson(`/api/memory/chunks?q=${encodeURIComponent(q)}&limit=50`);
+  document.getElementById('memChunkList').innerHTML = (d.chunks || []).map(c => `
+    <div class="item-box">
+      <div class="between">
+        <div class="row"><span class="pill dim">#${c.id}</span><span class="pill">${esc(c.source)}</span></div>
+        <button class="g-btn sm danger" onclick="deleteMemoryChunk(${c.id})">删除分片</button>
+      </div>
+      <div style="font-size:12.5px;white-space:pre-wrap">${esc(c.content)}</div>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">未找到匹配记忆分片</div>';
+}
+
+async function deleteMemoryChunk(id) {
+  await reqJson(`/api/memory/chunks/${id}`, { method: 'DELETE' });
+  toast(`已删除记忆分片 #${id}`);
+  searchMemoryChunks();
+  refreshMemoryStats();
+}
+
+async function syncWorkspaceMemory() {
+  const d = await reqJson('/api/memory/sync', { method: 'POST' });
+  toast(`Markdown 同步完成，新增 ${d.imported ?? 0} 条分片`);
+  refreshMemoryStats();
+  searchMemoryChunks();
+}
+
+async function refreshWorkspaceFiles() {
+  try {
+    const d = await reqJson('/api/workspace/files');
+    state.wsFiles = d.files || [];
+    const grpLabels = { persona: '核心引导文档', memory: '长期记忆', daily: '近期日记', inbox: '收件箱附件' };
+    const grouped = {};
+    for (const f of state.wsFiles) (grouped[f.group] ||= []).push(f);
+    let html = '';
+    for (const g of ['persona', 'memory', 'daily', 'inbox']) {
+      if (!grouped[g]?.length) continue;
+      html += `<div class="nav-group-lbl" style="padding-left:4px;margin-top:6px">${grpLabels[g]}</div>`;
+      html += grouped[g].map(f => `
+        <button class="ws-file-btn ${state.curWsFile === f.path ? 'active' : ''}" onclick="openWorkspaceFile('${esc(f.path)}', ${!!f.editable})">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(f.path)}</span>
+          <span class="mono" style="color:var(--ink-faint)">${(f.size/1024).toFixed(1)}K</span>
+        </button>`).join('');
+    }
+    document.getElementById('wsFileList').innerHTML = html;
+  } catch {}
+}
+
+async function openWorkspaceFile(path, editable) {
+  state.curWsFile = path;
+  document.getElementById('wsCurFile').textContent = path;
+  document.getElementById('wsSaveBtn').disabled = !editable;
+  refreshWorkspaceFiles();
+  if (!editable) {
+    document.getElementById('wsEditor').value = `[只读二进制/非文本附件: ${path}]\n已安全保存在工作区 inbox 中，可在对话里调用 view_image 或 inspect_file 查看内容。`;
+    return;
+  }
+  try {
+    const d = await reqJson(`/api/workspace/file?path=${encodeURIComponent(path)}`);
+    document.getElementById('wsEditor').value = d.content || '';
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+async function saveWorkspaceFile() {
+  if (!state.curWsFile) return;
+  try {
+    await reqJson('/api/workspace/file', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: state.curWsFile, content: document.getElementById('wsEditor').value })
+    });
+    toast(`已热保存 ${state.curWsFile}（下一轮对话即时生效）`);
+    refreshWorkspaceFiles();
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+/* ==================== Tools & Skills ==================== */
+async function refreshToolsAndSkills() {
+  try {
+    const [t, s] = await Promise.all([reqJson('/api/tools'), reqJson('/api/skills')]);
+    state.tools = t.tools || [];
+    state.skills = s.skills || [];
+    const tierCls = r => r === 'read_only' ? 'ok' : (r === 'safe_compute' ? '' : (r === 'system_exec' || r === 'admin_control' ? 'bad' : 'warn'));
+    document.getElementById('toolMatrixList').innerHTML = state.tools.map(x => `
+      <div class="item-box">
+        <div class="between">
+          <div class="row">
+            <strong>${esc(x.name)}</strong>
+            <span class="pill ${tierCls(x.risk_tier)}">${esc(x.risk_tier)}</span>
+            ${x.visible_to_trusted ? '<span class="pill violet">熟人可用</span>' : ''}
+            ${x.visible_to_guest ? '<span class="pill dim">群友可用</span>' : ''}
+          </div>
+          <label class="sw" title="热启用/禁用此工具">
+            <input type="checkbox" ${x.enabled ? 'checked' : ''} onchange="toggleTool('${esc(x.name)}', this.checked)" />
+            <span class="sw-track"></span>
+          </label>
+        </div>
+        <div style="font-size:12px;color:var(--ink-dim)">${esc(x.description)}</div>
+      </div>`).join('');
+    document.getElementById('skillCountPill').textContent = `${state.skills.length} 个技能`;
+    renderSkillList();
+  } catch {}
+}
+
+async function toggleTool(name, enabled) {
+  try {
+    await reqJson('/api/tools/toggle', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, enabled })
+    });
+    toast(`工具 ${name} 已${enabled ? '启用' : '热禁用'}`);
+    refreshToolsAndSkills();
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+function renderSkillList() {
+  const q = (document.getElementById('skillFilter')?.value || '').trim().toLowerCase();
+  const list = state.skills.filter(s => !q || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
+  document.getElementById('skillList').innerHTML = list.map(s => `
+    <button class="ws-file-btn" onclick="openSkill('${esc(s.name)}')">
+      <span><strong>${esc(s.name)}</strong> <span style="color:var(--ink-faint)">— ${esc(s.description.slice(0,55))}</span></span>
+    </button>`).join('') || '<div class="mono" style="color:var(--ink-faint)">无匹配技能</div>';
+}
+
+async function openSkill(name) {
+  try {
+    const d = await reqJson(`/api/skills/${encodeURIComponent(name)}`);
+    document.getElementById('skillPreviewTitle').textContent = `${d.name} (${d.path})`;
+    document.getElementById('skillPreviewBody').textContent = d.content || '';
+  } catch (e) { toast(e.message, 'bad'); }
+}
+
+/* ==================== Chat & Sessions ==================== */
+async function refreshSessions() {
+  try {
+    const d = await reqJson('/api/sessions');
+    state.sessions = d.sessions || [];
+    renderSessionList();
+  } catch {}
+}
+
+function renderSessionList() {
+  const q = (document.getElementById('sessFilter')?.value || '').trim().toLowerCase();
+  const cur = document.getElementById('sessionInput').value.trim();
+  const list = state.sessions.filter(s => !q || s.session_id.toLowerCase().includes(q));
+  document.getElementById('sessList').innerHTML = list.map(s => `
+    <div class="sess-item ${s.session_id === cur ? 'active' : ''}" onclick="pickSession('${esc(s.session_id)}')">
+      <div class="between">
+        <span class="mono" style="font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(s.session_id)}</span>
+        <span class="pill dim">${s.message_count}</span>
+      </div>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">暂无历史会话</div>';
+}
+
+function pickSession(sid) {
+  document.getElementById('sessionInput').value = sid;
+  document.getElementById('chatCurTitle').textContent = sid;
+  renderSessionList();
+  loadSessionHistory();
+}
+
+async function loadSessionHistory() {
+  const sid = document.getElementById('sessionInput').value.trim() || 'console:main';
+  document.getElementById('chatCurTitle').textContent = sid;
+  const d = await reqJson(`/api/sessions/${encodeURIComponent(sid)}`);
+  const log = document.getElementById('chatLog');
+  log.innerHTML = '';
+  for (const m of (d.messages || [])) {
+    const text = (m.content || []).filter(p => p.type === 'text').map(p => p.text).join('\n');
+    const imgs = (m.content || []).filter(p => p.type === 'image_url').map(p => p.url);
+    const cls = m.role === 'user' ? 'user' : (m.role === 'tool' ? 'tool' : 'assistant');
+    const div = document.createElement('div');
+    div.className = `msg ${cls}`;
+    let html = '';
+    if (m.reasoning_content) html += `<div class="think-box">${esc(m.reasoning_content)}</div>`;
+    if (m.role === 'tool') html += `<div class="mono" style="color:var(--ok)">[工具 ${esc(m.tool_name || '')}]</div>`;
+    html += esc(text || (m.tool_calls?.length ? `[调用工具: ${m.tool_calls.map(t=>t.name).join(', ')}]` : ''));
+    if (imgs.length) html += `<div class="thumbs" style="margin-top:6px">${imgs.map(u=>`<img src="${esc(u)}"/>`).join('')}</div>`;
+    div.innerHTML = html;
+    log.appendChild(div);
+  }
+  log.scrollTop = log.scrollHeight;
+}
+
+async function compactCurrentSession() {
+  const sid = document.getElementById('sessionInput').value.trim() || 'console:main';
+  const d = await reqJson(`/api/sessions/${encodeURIComponent(sid)}/compact`, { method: 'POST' });
+  toast(`智能摘要压缩完成，折叠 ${d.dropped_messages ?? 0} 条消息`);
+  loadSessionHistory();
+}
+
+async function clearCurrentSession() {
+  const sid = document.getElementById('sessionInput').value.trim() || 'console:main';
+  await reqJson(`/api/sessions/${encodeURIComponent(sid)}`, { method: 'DELETE' });
+  document.getElementById('chatLog').innerHTML = '';
+  toast(`已清空会话 ${sid} 及对应临时授权`);
+  refreshSessions();
+  refreshSecurity();
+}
+
+function onPickImages(files) {
+  for (const f of files) {
+    const reader = new FileReader();
+    reader.onload = () => { state.pendingImages.push({ data_url: reader.result, name: f.name }); renderThumbs(); };
+    reader.readAsDataURL(f);
+  }
+}
+function clearImages() { state.pendingImages = []; renderThumbs(); }
+function renderThumbs() {
+  document.getElementById('thumbRow').innerHTML = state.pendingImages.map(i => `<img src="${i.data_url}" title="${esc(i.name)}" />`).join('');
+}
+
+function appendBubble(role, text, extraHtml = '') {
+  const log = document.getElementById('chatLog');
+  const div = document.createElement('div');
+  div.className = `msg ${role}`;
+  div.innerHTML = `${esc(text)}${extraHtml}`;
+  log.appendChild(div);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function sendMessage() {
+  const box = document.getElementById('promptBox');
+  const text = box.value.trim();
+  if (!text && !state.pendingImages.length) return;
+  const sessionId = document.getElementById('sessionInput').value.trim() || 'console:main';
+  const imgs = state.pendingImages.map(i => i.data_url);
+  appendBubble('user', text || '[图片]', imgs.length ? `<div class="thumbs" style="margin-top:6px">${imgs.map(u=>`<img src="${u}"/>`).join('')}</div>` : '');
+  box.value = '';
+  clearImages();
+
+  const payload = { session_id: sessionId, text, images: imgs };
+  if (state.roleSim === 'owner_group') {
+    payload.channel = 'qqbot'; payload.sender_id = state.ownerId || 'console-user';
+  } else if (state.roleSim === 'trusted_group') {
+    payload.channel = 'qqbot';
+    payload.sender_id = (state.config?.security?.trusted_user_ids || [])[0] || 'SIM_TRUSTED_USER';
+  } else if (state.roleSim === 'guest_group') {
+    payload.channel = 'qqbot'; payload.sender_id = 'SIM_GUEST_USER';
+  }
+
+  const btn = document.getElementById('sendBtn');
+  btn.disabled = true;
+  document.getElementById('liveStatus').textContent = '推理中...';
+  document.getElementById('liveThink').textContent = '';
+
+  try {
+    const d = await reqJson('/api/chat', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+    });
+    const bubbles = (d.bubbles && d.bubbles.length) ? d.bubbles : [d.reply || '(空回复)'];
+    const imgHtml = (d.images || []).map(im => `<img class="out-img" src="data:${im.mime};base64,${im.image_base64}" />`).join('');
+    const audioHtml = (d.voices || []).map(v => `
+      <div style="margin-top:6px">
+        <div class="mono" style="color:var(--ok)">语音 (${esc(v.instruct || '默认')}): ${esc(v.text)}</div>
+        <audio controls src="data:${v.mime};base64,${v.audio_base64}"></audio>
+      </div>`).join('');
+    const meta = `<div class="mono" style="margin-top:6px;color:var(--ink-faint)">TTFT ${d.ttft_ms}ms · 总计 ${d.total_ms}ms · Prompt ${d.prompt_tokens} (Cached ${d.cached_tokens}) · 步数 ${d.steps}</div>`;
+    const log = document.getElementById('chatLog');
+    const div = document.createElement('div');
+    div.className = 'msg assistant';
+    div.innerHTML = `${d.reasoning ? `<div class="think-box">${esc(d.reasoning)}</div>` : ''}${bubbles.map(b => `<div>${esc(b)}</div>`).join('<hr style="border:none;border-top:1px dashed var(--border);margin:7px 0"/>')}${imgHtml}${audioHtml}${meta}`;
+    log.appendChild(div);
+    log.scrollTop = log.scrollHeight;
+  } catch (e) {
+    appendBubble('assistant', `请求失败: ${e.message}`);
+  } finally {
+    btn.disabled = false;
+    document.getElementById('liveStatus').textContent = '空闲 · 图片直通 Qwen4 视觉塔';
+    refreshAll();
+  }
+}
+
+document.getElementById('promptBox').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+document.getElementById('promptBox').addEventListener('paste', e => {
+  const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
+  if (files.length) onPickImages(files);
+});
+
+/* ==================== Live SSE Bus ==================== */
+function connectSSE() {
+  const es = new EventSource(api('/api/events'));
+  es.onopen = () => {
+    document.getElementById('dotSse').className = 'dot ok';
+    document.getElementById('lblSse').textContent = '在线';
+  };
+  es.onmessage = ev => {
+    try {
+      const msg = JSON.parse(ev.data);
+      if (msg.event === 'thinking_delta') {
+        const box = document.getElementById('liveThink');
+        box.textContent += msg.delta;
+        box.scrollTop = box.scrollHeight;
+      } else if (msg.event === 'custom' && (msg.kind === 'approval_created' || msg.kind === 'approval_resolved')) {
+        refreshSecurity();
+        if (msg.kind === 'approval_created') {
+          toast(`新审批单 ${msg.payload?.id}: ${msg.payload?.risk_label}`, 'bad');
+        }
+      } else if (msg.event === 'tool_executed' || msg.event === 'turn_finished' || msg.event === 'heartbeat') {
+        refreshTelemetry(); refreshJobs();
+      }
+    } catch {}
+  };
+  es.onerror = () => {
+    document.getElementById('dotSse').className = 'dot warn';
+    document.getElementById('lblSse').textContent = '重连中';
+  };
+}
+
+initTheme();
+initStaticDropdowns();
+refreshAll();
+connectSSE();
+setInterval(() => { refreshTelemetry(); refreshSecurity(); }, 10000);
+</script>
+</body>
+</html>

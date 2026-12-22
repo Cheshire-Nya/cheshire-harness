@@ -1,0 +1,25 @@
+[package]
+name = "cheshire-agent"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "cheshire-agent"
+path = "src/main.rs"
+
+[dependencies]
+cheshire-core = { path = "../core" }
+cheshire-memory = { path = "../memory" }
+cheshire-companion = { path = "../companion" }
+cheshire-tools = { path = "../tools" }
+cheshire-channels = { path = "../channels" }
+tokio.workspace = true
+tokio-util.workspace = true
+clap.workspace = true
+reqwest.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+anyhow.workspace = true

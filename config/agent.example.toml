@@ -1,0 +1,142 @@
+# Cheshire Harness 实例配置模板（支持运行期热重载）
+# 请复制为本地 agent.toml 并填入对应机器的真实密钥，勿将含密钥的配置提交到 Git。
+
+[agent]
+id = "agent-a"
+name = "Assistant"
+# 原位直读现有 OpenClaw workspace（零记忆迁移成本）
+workspace = "/path/to/agent/workspace"
+data_dir = "/path/to/.cheshire-harness"
+timezone = "+08:00"
+max_tool_steps = 16
+max_context_tokens = 480000
+compact_trigger_tokens = 380000
+keep_recent_messages = 24
+bootstrap_max_chars = 45000
+bootstrap_files = ["IDENTITY.md", "SOUL.md", "USER.md", "TOOLS.md", "AGENTS.md"]
+
+[llm]
+# 直连 LAN 统一模型路由网关（本地 512K Radiance 优先，自动云端兜底）
+base_url = "http://127.0.0.1:8390/v1"
+api_key = "REPLACE_WITH_LANROUTER_KEY"
+model = "chat.default"
+max_tokens = 8192
+timeout_secs = 300
+# 日常聊天发图直接编码送入 Qwen4 原生视觉塔（不经 VL4B）
+vision_max_edge = 1568
+vision_jpeg_quality = 85
+
+[server]
+bind = "0.0.0.0:24600"
+# 兼容反向代理路径前缀（例如 "/agent"，根路径部署留空 ""）
+base_path = ""
+console_enabled = true
+telemetry_enabled = true
+
+[companion]
+debounce_ms = 6000
+debounce_max_ms = 30000
+interrupt_on_new_message = true
+bubble_split = true
+stream_bubbles = true
+bubble_min_delay_ms = 350
+bubble_max_delay_ms = 1100
+bubble_max_count = 4
+tts_auto_tagged = true
+idle_consolidate_enabled = true
+idle_consolidate_secs = 180
+idle_consolidate_min_turns = 4
+group_turn_cooldown_secs = 12
+peer_bot_ids = []
+
+[hooks]
+# 统一注入状态文件路径，避免脚本误读旧版状态文件；算法全留外置 Python 零编译热改
+timeout_secs = 15
+heartbeat_enabled = false
+heartbeat_interval_secs = 1620
+heartbeat_jitter_secs = 300
+# 示例：
+# heartbeat_tick_cmd = ["python3", "skills/state-machine/scripts/state_tick_v2.py", "tick"]
+# wake_check_cmd = ["python3", "skills/missing-you/scripts/missing_heartbeat.py", "check"]
+# wake_prompt_files = ["persona.md", "proactive.md"]
+# wake_target_session = "qqbot:c2c:REPLACE_OPENID"
+# before_prompt_cmd = ["python3", "skills/state-machine/scripts/state_tick_v2.py", "show"]
+dream_enabled = false
+dream_hour = 3
+dream_minute = 0
+dream_git_snapshot = true
+
+[hooks.env]
+# STATE_FILE = "/path/to/workspace/state/state.json"
+# LEDGER_FILE = "/path/to/workspace/state/ledger.jsonl"
+
+[multimodal]
+breeze_url = "http://127.0.0.1:8091/v1/audio/speech"
+breeze_api_key = ""
+breeze_voice = "default"
+breeze_model = "breeze-tts"
+breeze_format = "wav"
+asr_url = "http://127.0.0.1:8092/v1/audio/transcriptions"
+asr_model = "sensevoice"
+# 仅在给 Agent 布置大批量识图任务时通过 vl4b_batch_vision 工具按需调用
+vl4b_url = "http://127.0.0.1:8083/v1/chat/completions"
+vl4b_model = "vl4b"
+comfy_url = "http://127.0.0.1:8097"
+
+[memory]
+# 二段式记忆召回：SQLite 宽召回 20 条 -> 路由网关 bge-reranker-v2-m3 重排精筛 -> 注入 Segment 3 尾部
+auto_recall = true
+recall_candidates = 20
+recall_top_k = 4
+recall_min_query_chars = 4
+rerank_url = "http://127.0.0.1:8390/v1/rerank"
+rerank_model = "rerank.local"
+# 留空时默认自动复用 [llm].api_key
+rerank_api_key = ""
+# bge-reranker-v2-m3 返回原始 logit，低于此阈值自动过滤掉无关噪音
+rerank_min_score = -1.0
+rerank_timeout_secs = 8
+# 可选向量嵌入端点（开启后自动升级为三段式：FTS5 + 向量 RRF -> Rerank，且后台低速补齐历史索引）
+embedding_url = ""
+embedding_model = "kinfra-text-embedding-4b"
+embedding_api_key = ""
+embedding_timeout_secs = 10
+embedding_bg_enabled = true
+embedding_bg_batch_size = 16
+
+[channels.a2a]
+enabled = true
+rate_limit_per_minute = 60
+reply_timeout_ms = 240000
+expose_agents = ["agent-a"]
+max_auto_turns = 6
+
+[channels.a2a.peers.peer-b]
+token = "REPLACE_INBOUND_TOKEN"
+url = "http://127.0.0.1:23939/a2a/v1"
+outbound_token = "REPLACE_OUTBOUND_TOKEN"
+
+[channels.qqbot]
+enabled = false
+app_id = "REPLACE_APP_ID"
+client_secret = "REPLACE_CLIENT_SECRET"
+sandbox = false
+dm_policy = "allowlist"
+allow_from = []
+require_mention_in_group = false
+markdown_support = true
+intents = 33554432
+
+[tools]
+shell_enabled = true
+shell_timeout_secs = 45
+shell_max_output_bytes = 32768
+deny = []
+
+# 可选 MCP Server 示例（支持 stdio 与 http）
+# [[mcp.servers]]
+# name = "minecraft"
+# transport = "stdio"
+# enabled = false
+# command = "node"
+# args = ["/path/to/mineflayer-mcp/index.js"]

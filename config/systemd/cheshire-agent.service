@@ -1,0 +1,18 @@
+[Unit]
+Description=Cheshire Harness Lightweight Rust Agent
+After=network-online.target
+Wants=network-online.target
+StartLimitBurst=5
+StartLimitIntervalSec=60
+
+[Service]
+Type=simple
+ExecStart=%h/.local/bin/cheshire-agent --config %h/.cheshire-harness/agent.toml serve
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+MemoryMax=512M
+Environment=RUST_LOG=info
+
+[Install]
+WantedBy=default.target

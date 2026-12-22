@@ -1,0 +1,20 @@
+[package]
+name = "cheshire-companion"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+cheshire-core = { path = "../core" }
+cheshire-memory = { path = "../memory" }
+tokio.workspace = true
+tokio-util.workspace = true
+async-trait.workspace = true
+reqwest.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+rand.workspace = true
+regex.workspace = true
+uuid.workspace = true
+tracing.workspace = true
+anyhow.workspace = true
