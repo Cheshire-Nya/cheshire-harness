@@ -1,5 +1,6 @@
-# Cheshire Harness 实例配置模板（支持运行期热重载）
+# Cheshire Harness v0.5.2 实例配置模板（支持运行期热重载）
 # 请复制为本地 agent.toml 并填入对应机器的真实密钥，勿将含密钥的配置提交到 Git。
+# 完整字段说明见 docs/configuration.md。
 
 [agent]
 id = "agent-a"
@@ -19,6 +20,7 @@ bootstrap_files = ["IDENTITY.md", "SOUL.md", "USER.md", "TOOLS.md", "AGENTS.md"]
 # 直连 LAN 统一模型路由网关（本地 512K Radiance 优先，自动云端兜底）
 base_url = "http://127.0.0.1:8390/v1"
 api_key = "REPLACE_WITH_LANROUTER_KEY"
+# 也可用环境变量注入密钥：api_key_env = "LANROUTER_API_KEY"
 model = "chat.default"
 max_tokens = 8192
 timeout_secs = 300
@@ -61,6 +63,8 @@ heartbeat_jitter_secs = 300
 # wake_prompt_files = ["persona.md", "proactive.md"]
 # wake_target_session = "qqbot:c2c:REPLACE_OPENID"
 # before_prompt_cmd = ["python3", "skills/state-machine/scripts/state_tick_v2.py", "show"]
+# after_turn_cmd = ["python3", "/path/to/.cheshire-harness/after_turn.py"]
+# idle_state_cmd = ["python3", "/path/to/.cheshire-harness/idle_state.py"]
 dream_enabled = false
 dream_hour = 3
 dream_minute = 0
@@ -77,6 +81,8 @@ breeze_voice = "default"
 breeze_model = "breeze-tts"
 breeze_format = "wav"
 asr_url = "http://127.0.0.1:8092/v1/audio/transcriptions"
+asr_api_key = ""
+# asr_api_key_file = "/path/to/.config/asr_token.txt"
 asr_model = "sensevoice"
 # 仅在给 Agent 布置大批量识图任务时通过 vl4b_batch_vision 工具按需调用
 vl4b_url = "http://127.0.0.1:8083/v1/chat/completions"
@@ -84,7 +90,7 @@ vl4b_model = "vl4b"
 comfy_url = "http://127.0.0.1:8097"
 
 [memory]
-# 二段式记忆召回：SQLite 宽召回 20 条 -> 路由网关 bge-reranker-v2-m3 重排精筛 -> 注入 Segment 3 尾部
+# 三段式记忆召回：FTS5 + 向量余弦 RRF 融合 -> bge-reranker-v2-m3 重排精筛 -> 注入 Segment 3 尾部
 auto_recall = true
 recall_candidates = 20
 recall_top_k = 4
@@ -96,7 +102,7 @@ rerank_api_key = ""
 # bge-reranker-v2-m3 返回原始 logit，低于此阈值自动过滤掉无关噪音
 rerank_min_score = -1.0
 rerank_timeout_secs = 8
-# 可选向量嵌入端点（开启后自动升级为三段式：FTS5 + 向量 RRF -> Rerank，且后台低速补齐历史索引）
+# 可选向量嵌入端点（开启后自动升级为三段式，且后台低速补齐历史索引）
 embedding_url = ""
 embedding_model = "kinfra-text-embedding-4b"
 embedding_api_key = ""
@@ -124,14 +130,78 @@ sandbox = false
 dm_policy = "allowlist"
 allow_from = []
 require_mention_in_group = false
+max_attachment_bytes = 52428800
 markdown_support = true
 intents = 33554432
+
+# 可按群覆写是否需要 @ 机器人触发
+# [channels.qqbot.groups.REPLACE_GROUP_OPENID]
+# name = "FamilyGroup"
+# require_mention = true
 
 [tools]
 shell_enabled = true
 shell_timeout_secs = 45
 shell_max_output_bytes = 32768
 deny = []
+extra_skill_dirs = []
+
+[web]
+enabled = true
+# 自建鉴权 SearXNG 主搜索（可选）
+# searxng_url = "https://search.example.com"
+# searxng_token_file = "/path/to/.config/searxng/token.txt"
+# SearXNG 不可用时的 DeepSeek Responses API 兜底搜索（可选）
+# deepseek_search_url = "https://api.deepseek.com/v1/responses"
+deepseek_search_model = "deepseek-flash"
+# deepseek_search_api_key_file = "/path/to/.config/searxng/deepseek_key.txt"
+# proxy_url = "http://127.0.0.1:1081"
+jina_reader_enabled = true
+# browser_fetch_cmd = ["python3", "/path/to/.cheshire-harness/browser_fetch.py"]
+timeout_secs = 20
+max_fetch_chars = 12000
+
+[security]
+enabled = true
+# 填写受信任主人的 sender_id（为空时不区分主客）
+owner_ids = []
+trusted_user_ids = []
+group_non_owner_readonly = true
+guest_allow_safe_compute = true
+approval_enabled = true
+approval_ttl_secs = 120
+taint_escalation = true
+protect_sensitive_paths = true
+extra_denied_paths = []
+block_dangerous_shell = true
+frame_untrusted_content = true
+redact_known_secrets = true
+# 类 Claude Code 自定义规则覆写（优先级：deny_rules > ask_rules > allow_rules）
+allow_rules = []
+ask_rules = []
+deny_rules = []
+# send_message 外发白名单（空则不限制）
+allowed_send_targets = []
+
+[security.user_aliases]
+# "REPLACE_USER_ID" = "Friend"
+
+[security.target_aliases]
+# owner = "qqbot:c2c:REPLACE_OPENID"
+# group_main = "qqbot:group:REPLACE_GROUP_OPENID"
+
+[security.compute_guard]
+enabled = true
+# router_health_url = "http://127.0.0.1:8390/health"
+# inference_metrics_url = "http://127.0.0.1:8080/metrics"
+gpu_busy_threshold_pct = 65
+gpu_moderate_threshold_pct = 30
+trusted_idle_burst = 5
+trusted_idle_refill_secs = 90
+trusted_moderate_burst = 2
+trusted_moderate_refill_secs = 180
+guest_idle_burst = 2
+guest_idle_refill_secs = 300
 
 # 可选 MCP Server 示例（支持 stdio 与 http）
 # [[mcp.servers]]
@@ -140,3 +210,12 @@ deny = []
 # enabled = false
 # command = "node"
 # args = ["/path/to/mineflayer-mcp/index.js"]
+
+# 可选静态 Cron 定时任务示例（支持 daily:HH:MM / weekday:HH:MM / every:3600s）
+# [[cron]]
+# name = "morning-check"
+# enabled = false
+# schedule = "daily:08:30"
+# target_session = "qqbot:c2c:REPLACE_OPENID"
+# prompt = "简短向用户道一声早安"
+# silent = false
