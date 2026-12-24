@@ -639,6 +639,8 @@ impl AgentEngine {
         let mut last_frozen_sha = String::new();
         let mut steps = 0usize;
         let mut interrupted = false;
+        let mut used_send_message = false;
+        let mut intermediate_steps: Vec<(String, Vec<String>)> = Vec::new();
 
         for step in 0..max_steps {
             steps = step + 1;
@@ -789,6 +791,12 @@ impl AgentEngine {
             if resp.tool_calls.is_empty() {
                 final_reply = resp.content;
                 break;
+            }
+
+            if !resp.content.trim().is_empty() {
+                let tool_names: Vec<String> =
+                    resp.tool_calls.iter().map(|t| t.name.clone()).collect();
+                intermediate_steps.push((resp.content.clone(), tool_names));
             }
 
             // 依次执行模型发起的 tool_calls（统一经由 PolicyEngine 三态评估 + 污点追踪 + 审批闸门）
@@ -1074,6 +1082,9 @@ impl AgentEngine {
                 }
 
                 let tool_msg = ChatMessage::tool_result(tc.id.clone(), tc.name.clone(), out.content);
+                if tc.name == "send_message" && !out.is_error {
+                    used_send_message = true;
+                }
                 history.push(tool_msg.clone());
                 self.store.append_message(&ctx.session_id, &tool_msg).await?;
                 appended_msg_ids.push(tool_msg.id.clone());
@@ -1100,6 +1111,17 @@ impl AgentEngine {
             )
             .await;
 
+        let rescued_reply =
+            merge_intermediate_replies(final_reply.clone(), &intermediate_steps, used_send_message);
+        if rescued_reply != final_reply {
+            info!(
+                session_id = %ctx.session_id,
+                had_silent_final = is_silent_final_candidate(&final_reply),
+                intermediate_count = intermediate_steps.len(),
+                "已救援合并带工具调用的中间步骤面向用户正文/富媒体"
+            );
+            final_reply = rescued_reply;
+        }
         let final_reply = redact_secrets(&final_reply, &cfg);
 
         Ok(TurnResult {
@@ -1120,6 +1142,149 @@ impl AgentEngine {
             appended_msg_ids,
             had_side_effects: ctx.side_effect_committed.load(Ordering::SeqCst),
         })
+    }
+}
+
+/// 判断文本是否为空、孤立静默令牌，或「孤立静默令牌 + 纯闭合括号独白」
+fn is_silent_final_candidate(text: &str) -> bool {
+    let trimmed = text.trim();
+    if trimmed.is_empty() {
+        return true;
+    }
+    const TOKENS: [&str; 3] = ["[SILENT]", "NO_REPLY", "HEARTBEAT_OK"];
+    let is_token = |s: &str| TOKENS.iter().any(|tok| s.trim().eq_ignore_ascii_case(tok));
+    let is_pure_paren = |s: &str| -> bool {
+        let t = s.trim();
+        if t.is_empty() {
+            return false;
+        }
+        let mut stack: Vec<char> = Vec::new();
+        let mut saw = false;
+        for ch in t.chars() {
+            if stack.is_empty() {
+                if ch.is_whitespace() {
+                    continue;
+                }
+                match ch {
+                    '（' => {
+                        stack.push('）');
+                        saw = true;
+                    }
+                    '(' => {
+                        stack.push(')');
+                        saw = true;
+                    }
+                    _ => return false,
+                }
+            } else {
+                match ch {
+                    '（' => stack.push('）'),
+                    '(' => stack.push('('),
+                    '）' | ')' => {
+                        if stack.last().copied() == Some(ch) {
+                            stack.pop();
+                        } else if ch == ')' && stack.last().copied() == Some('(') {
+                            stack.pop();
+                        } else {
+                            return false;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        saw && stack.is_empty()
+    };
+
+    if is_token(trimmed) {
+        return true;
+    }
+    let lines: Vec<&str> = trimmed
+        .lines()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if !lines.is_empty() && is_token(lines[0]) {
+        let rest = lines[1..].join("\n");
+        if rest.trim().is_empty() || is_pure_paren(&rest) {
+            return true;
+        }
+    }
+    if !lines.is_empty() && is_token(lines[lines.len() - 1]) {
+        let head = lines[..lines.len() - 1].join("\n");
+        if head.trim().is_empty() || is_pure_paren(&head) {
+            return true;
+        }
+    }
+    false
+}
+
+/// 判断中间步骤是否明确面向用户输出（含富媒体标签，或仅伴随纯记账工具产生）
+fn is_definitive_user_reply(content: &str, tool_names: &[String]) -> bool {
+    let lower = content.to_ascii_lowercase();
+    if lower.contains("<voice") || lower.contains("<image") {
+        return true;
+    }
+    !tool_names.is_empty()
+        && tool_names.iter().all(|name| {
+            matches!(
+                name.as_str(),
+                "memory_append" | "schedule_reminder" | "cancel_reminder"
+            )
+        })
+}
+
+/// 在 ReAct 循环结束后救援被吞掉的中间步骤面向用户正文与富媒体标签
+pub(crate) fn merge_intermediate_replies(
+    final_reply: String,
+    intermediate_steps: &[(String, Vec<String>)],
+    used_send_message: bool,
+) -> String {
+    if used_send_message {
+        return final_reply;
+    }
+    let non_silent: Vec<(usize, &str, &[String])> = intermediate_steps
+        .iter()
+        .enumerate()
+        .filter(|(_, (c, _))| !is_silent_final_candidate(c))
+        .map(|(i, (c, tools))| (i, c.trim(), tools.as_slice()))
+        .collect();
+    if non_silent.is_empty() {
+        return final_reply;
+    }
+
+    if is_silent_final_candidate(&final_reply) {
+        let last_idx = non_silent.last().map(|(i, _, _)| *i);
+        let mut parts: Vec<&str> = Vec::new();
+        for (idx, content, tools) in non_silent {
+            if is_definitive_user_reply(content, tools) || Some(idx) == last_idx {
+                if !parts.iter().any(|p| *p == content) {
+                    parts.push(content);
+                }
+            }
+        }
+        return if parts.is_empty() {
+            final_reply
+        } else {
+            parts.join("\n\n")
+        };
+    }
+
+    let final_trimmed = final_reply.trim();
+    let mut prefix_parts: Vec<&str> = Vec::new();
+    for (_, content, tools) in non_silent {
+        if is_definitive_user_reply(content, tools)
+            && !final_trimmed.contains(content)
+            && !prefix_parts.iter().any(|p| *p == content)
+        {
+            prefix_parts.push(content);
+        }
+    }
+    if prefix_parts.is_empty() {
+        final_reply
+    } else {
+        prefix_parts.push(final_trimmed);
+        prefix_parts.join("\n\n")
     }
 }
 
@@ -1222,5 +1387,58 @@ mod tests {
         assert_eq!(compacted[1].role, Role::User);
         assert_eq!(compacted[1].plain_text(), "查下文件");
         assert_eq!(compacted[3].role, Role::Tool);
+    }
+
+    #[test]
+    fn rescues_intermediate_reply_before_no_reply_without_send_message() {
+        let steps = vec![(
+            "今晚打算怎么安排作息呀？".to_string(),
+            vec!["exec_shell".to_string()],
+        )];
+        let merged = merge_intermediate_replies("NO_REPLY".to_string(), &steps, false);
+        assert_eq!(merged, "今晚打算怎么安排作息呀？");
+    }
+
+    #[test]
+    fn merges_voice_intermediate_reply_with_memory_append() {
+        let steps = vec![(
+            "先记一笔。\n<voice instruct=\"温柔\">晚安哦。</voice>".to_string(),
+            vec!["memory_append".to_string()],
+        )];
+        let merged = merge_intermediate_replies("明天见啦～".to_string(), &steps, false);
+        assert_eq!(
+            merged,
+            "先记一笔。\n<voice instruct=\"温柔\">晚安哦。</voice>\n\n明天见啦～"
+        );
+    }
+
+    #[test]
+    fn does_not_prepend_normal_transition_text_before_final_answer() {
+        let steps = vec![(
+            "我先帮你查一下文件。".to_string(),
+            vec!["read_file".to_string()],
+        )];
+        let merged = merge_intermediate_replies("文件内容是 42。".to_string(), &steps, false);
+        assert_eq!(merged, "文件内容是 42。");
+    }
+
+    #[test]
+    fn keeps_no_reply_when_send_message_already_delivered() {
+        let steps = vec![(
+            "我已经先发过去啦。".to_string(),
+            vec!["send_message".to_string()],
+        )];
+        let merged = merge_intermediate_replies("NO_REPLY".to_string(), &steps, true);
+        assert_eq!(merged, "NO_REPLY");
+    }
+
+    #[test]
+    fn merges_memory_append_text_step_without_duplication() {
+        let steps = vec![
+            ("好的，这就帮你记下来！".to_string(), vec!["memory_append".to_string()]),
+            ("好的，这就帮你记下来！".to_string(), vec!["memory_append".to_string()]),
+        ];
+        let merged = merge_intermediate_replies("已经写好日记啦。".to_string(), &steps, false);
+        assert_eq!(merged, "好的，这就帮你记下来！\n\n已经写好日记啦。");
     }
 }

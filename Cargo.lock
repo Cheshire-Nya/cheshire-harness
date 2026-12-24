@@ -260,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "cheshire-agent"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "anyhow",
  "cheshire-channels",
@@ -281,7 +281,7 @@ dependencies = [
 
 [[package]]
 name = "cheshire-channels"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -307,7 +307,7 @@ dependencies = [
 
 [[package]]
 name = "cheshire-companion"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -327,7 +327,7 @@ dependencies = [
 
 [[package]]
 name = "cheshire-core"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -350,7 +350,7 @@ dependencies = [
 
 [[package]]
 name = "cheshire-memory"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "cheshire-tools"
-version = "0.5.2"
+version = "0.5.3"
 dependencies = [
  "anyhow",
  "async-trait",

@@ -1,6 +1,6 @@
 # 标识符、富媒体标签、拆条与静默协议
 
-本文档说明 **Cheshire Harness（v0.5.2）** 中模型输入/输出协议里的所有保留标识符、静默令牌判定规则、短气泡切分与流式防抢发机制、富媒体标签以及系统注入边界标签。
+本文档说明 **Cheshire Harness（v0.5.3）** 中模型输入/输出协议里的所有保留标识符、静默令牌判定规则、短气泡切分与流式防抢发机制、富媒体标签以及系统注入边界标签。
 
 ---
 
@@ -70,6 +70,13 @@ Harness 支持以下三个大小写不敏感的静默令牌：
 系统会自动调用 `AgentEngine::rollback_turn_messages` 将本轮刚写入 SQLite `messages` 表的唤醒通知与静默回复彻底抹除，并**跳过 `IdleConsolidator` 记忆提炼**，避免主会话上下文膨胀和日记被心跳噪音刷屏。普通对话若 `is_silent == true`，同样跳过 `IdleConsolidator`。
 
 同时，`after_turn_cmd` 的 stdin JSON 会包含 `"is_silent": true/false`，方便外置脚本精确跳过假开口记账。
+
+### 1.5 工具循环中间步骤正文与富媒体救援（v0.5.3）
+
+在多步 ReAct 工具循环中，如果模型在带 `tool_calls` 的中间步骤里同时写出了面向用户的正文或 `<voice>` / `<image>` 标签，系统会自动执行兜底救援（`merge_intermediate_replies`），防止内容被后续步骤吞掉：
+
+* **终步为空或静默令牌（且本轮未成功调用 `send_message`）**：自动救援所有含 `<voice>`/`<image>` 或纯记账工具（`memory_append`、`schedule_reminder`、`cancel_reminder`）伴生的中间正文，以及最后一条非静默中间正文，合并作为最终回复发出。
+* **终步已有正常正文**：仅将含 `<voice>`/`<image>` 或纯记账工具伴生、且尚未包含在终步中的中间步骤前置合并；普通的查文件过渡句（如「我先查一下文件」+ `read_file`）不会混入最终回复。
 
 ---
 

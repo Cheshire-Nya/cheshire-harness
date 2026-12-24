@@ -1,6 +1,6 @@
 # Cheshire Harness
 
-轻量、高性能、**原生兼容 OpenClaw 无缝迁移**的 Rust 陪伴型 Agent Harness（当前版本：**`v0.5.2`**）。
+轻量、高性能、**原生兼容 OpenClaw 无缝迁移**的 Rust 陪伴型 Agent Harness（当前版本：**`v0.5.3`**）。
 
 支持任意 OpenAI 兼容端点——无论是云端 API（OpenAI / DeepSeek / Claude / Gemini / 通义千问等），还是自部署本地推理服务，单二进制开箱即用。
 
