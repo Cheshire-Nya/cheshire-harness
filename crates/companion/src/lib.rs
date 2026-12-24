@@ -13,4 +13,7 @@ pub use coordinator::TurnCoordinator;
 pub use heartbeat::{spawn_background_schedulers, trigger_heartbeat_once};
 pub use hooks::{HookRunner, WakeDecision};
 pub use idle::IdleConsolidator;
-pub use pacer::{ImageSegment, ParsedReply, VoiceSegment, parse_reply_and_split};
+pub use pacer::{
+    ImageSegment, ParsedReply, VoiceSegment, is_standalone_silent_token, parse_reply_and_split,
+    parse_reply_and_split_with_mode,
+};

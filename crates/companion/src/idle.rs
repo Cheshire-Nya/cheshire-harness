@@ -3,6 +3,7 @@
 //! 后台低开销调用模型提炼新事实写入 `memory/YYYY-MM-DD.md` + SQLite 索引，
 //! 并在配置了 `hooks.idle_state_cmd` 时自动给外置状态机补记一笔（零漏记、零聊天延迟）。
 
+use crate::pacer::is_standalone_silent_token;
 use cheshire_core::kv_prompt::parse_timezone_offset_secs;
 use cheshire_core::{ConfigStore, LlmClient, TelemetryHub};
 use cheshire_memory::{SqliteMemoryStore, WorkspaceLoader};
@@ -58,7 +59,7 @@ impl IdleConsolidator {
         }
         let u = user_text.trim();
         let a = assistant_text.trim();
-        if u.is_empty() || a.is_empty() {
+        if u.is_empty() || a.is_empty() || is_standalone_silent_token(a) {
             return;
         }
         let mut map = self.pending.lock().await;
@@ -163,13 +164,34 @@ impl IdleConsolidator {
             return;
         };
 
-        // 1. 写入提炼出的新记忆事实
+        // 1. 写入提炼出的新记忆事实（对照当日笔记末尾 30 行精确去重，防止短时间重复刷写）
         if let Some(facts) = parsed.get("memory_facts").and_then(Value::as_array) {
             let loader = WorkspaceLoader::from_config(cfg);
             let tz = parse_timezone_offset_secs(&cfg.agent.timezone);
+            let offset = chrono::FixedOffset::east_opt(tz)
+                .unwrap_or_else(|| chrono::FixedOffset::east_opt(8 * 3600).expect("valid +08:00"));
+            let date_name = format!(
+                "{}.md",
+                chrono::Utc::now().with_timezone(&offset).format("%Y-%m-%d")
+            );
+            let existing_tail: Vec<String> =
+                std::fs::read_to_string(cfg.agent.workspace.join("memory").join(&date_name))
+                    .ok()
+                    .map(|content| {
+                        content
+                            .lines()
+                            .rev()
+                            .take(30)
+                            .map(|l| l.trim().to_string())
+                            .collect()
+                    })
+                    .unwrap_or_default();
             for f in facts.iter().filter_map(Value::as_str).take(5) {
                 let fact = f.trim();
                 if fact.chars().count() < 5 {
+                    continue;
+                }
+                if existing_tail.iter().any(|l| l.contains(fact)) {
                     continue;
                 }
                 if let Ok(path) = loader.append_daily_note(tz, &format!("[自动提炼] {fact}")) {

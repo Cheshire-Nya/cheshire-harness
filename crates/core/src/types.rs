@@ -185,6 +185,17 @@ impl ChatMessage {
 
     /// 序列化为 OpenAI Chat Completions 消息对象（支持附加动态尾部上下文而不污染历史）
     pub fn to_openai_json(&self, ephemeral_suffix: Option<&str>) -> Value {
+        self.to_openai_json_with_reasoning(ephemeral_suffix, false)
+    }
+
+    /// 序列化为 OpenAI Chat Completions 消息对象；
+    /// 对带 `tool_calls` 的 `assistant` 消息始终附带 `reasoning_content` 键以兼容云端思考模型回退校验
+    /// （历史旧轮固定为空字符串以保护 Prefix KV Cache，当前活跃工具轮回传真实思考原文）。
+    pub fn to_openai_json_with_reasoning(
+        &self,
+        ephemeral_suffix: Option<&str>,
+        include_reasoning_content: bool,
+    ) -> Value {
         let role_str = match self.role {
             Role::System => "system",
             Role::User => "user",
@@ -235,6 +246,14 @@ impl ChatMessage {
                 })
                 .collect();
             obj.insert("tool_calls".to_string(), Value::Array(calls));
+            if self.role == Role::Assistant {
+                let rc = if include_reasoning_content {
+                    self.reasoning_content.as_deref().unwrap_or("")
+                } else {
+                    ""
+                };
+                obj.insert("reasoning_content".to_string(), Value::String(rc.to_string()));
+            }
         }
         if let Some(id) = &self.tool_call_id {
             obj.insert("tool_call_id".to_string(), Value::String(id.clone()));
@@ -528,6 +547,9 @@ pub trait SessionStore: Send + Sync {
     async fn append_message(&self, session_id: &str, msg: &ChatMessage) -> Result<()>;
     async fn replace_messages(&self, session_id: &str, messages: &[ChatMessage]) -> Result<()>;
     async fn clear_session(&self, session_id: &str) -> Result<()>;
+    async fn delete_messages_by_ids(&self, _session_id: &str, _ids: &[String]) -> Result<usize> {
+        Ok(0)
+    }
     async fn recall(&self, query: &str, limit: usize) -> Result<Vec<RecallHit>>;
     async fn vector_recall(
         &self,

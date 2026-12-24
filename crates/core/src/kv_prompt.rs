@@ -166,7 +166,8 @@ impl KvPromptCompiler {
             } else {
                 None
             };
-            messages.push(msg.to_openai_json(suffix));
+            let in_active_turn = last_user_idx.is_some_and(|u| idx > u);
+            messages.push(msg.to_openai_json_with_reasoning(suffix, in_active_turn));
         }
         if last_user_idx.is_none() && !seg3.is_empty() {
             messages.push(serde_json::json!({
@@ -331,5 +332,50 @@ mod tests {
         // 动态上下文仅附着在最后一条多模态 user 消息里
         assert_ne!(c1.messages[3], c2.messages[3]);
         assert!(c1.messages[3]["content"].is_array());
+    }
+
+    #[test]
+    fn reasoning_content_included_only_for_tool_call_assistant_messages() {
+        use crate::types::ToolCall;
+        let ws = WorkspaceSnapshot::default();
+        let tail = DynamicTail {
+            now: Utc::now(),
+            timezone_offset_secs: 8 * 3600,
+            channel: "test".into(),
+            ..Default::default()
+        };
+        let transcript = vec![
+            ChatMessage::user_text("旧问题"),
+            ChatMessage::assistant(
+                "".into(),
+                Some("旧轮思考内容".into()),
+                vec![ToolCall {
+                    id: "t1".into(),
+                    name: "read_file".into(),
+                    arguments: "{}".into(),
+                }],
+            ),
+            ChatMessage::tool_result("t1", "read_file", "ok"),
+            ChatMessage::assistant("旧回答".into(), Some("不应出现".into()), vec![]),
+            ChatMessage::user_text("新问题"),
+            ChatMessage::assistant(
+                "".into(),
+                Some("当前轮思考内容".into()),
+                vec![ToolCall {
+                    id: "t2".into(),
+                    name: "read_file".into(),
+                    arguments: "{}".into(),
+                }],
+            ),
+            ChatMessage::tool_result("t2", "read_file", "ok2"),
+        ];
+
+        let compiled = KvPromptCompiler::compile("测试助手", &ws, &transcript, &tail);
+        // messages[0] is system; messages[2] is old assistant with tool_calls -> empty reasoning_content
+        assert_eq!(compiled.messages[2]["reasoning_content"], "");
+        // messages[4] is plain assistant without tool_calls -> no reasoning_content key
+        assert!(compiled.messages[4].get("reasoning_content").is_none());
+        // messages[6] is active-turn assistant with tool_calls -> full reasoning_content
+        assert_eq!(compiled.messages[6]["reasoning_content"], "当前轮思考内容");
     }
 }

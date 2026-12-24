@@ -75,6 +75,10 @@ pub struct TurnResult {
     pub completion_tokens: usize,
     pub cached_tokens: usize,
     pub frozen_prefix_sha256: String,
+    /// 本轮已持久化写入 SessionStore 的消息 ID 列表（供静默心跳无损回滚）
+    pub appended_msg_ids: Vec<String>,
+    /// 本轮是否已执行有副作用的工具调用
+    pub had_side_effects: bool,
 }
 
 pub struct AgentEngine {
@@ -394,6 +398,20 @@ impl AgentEngine {
         &self.store
     }
 
+    /// 回滚本轮已落库的消息（用于心跳轮次最终决定静默且无副作用时保持主会话干净）
+    pub async fn rollback_turn_messages(&self, session_id: &str, ids: &[String]) -> usize {
+        if ids.is_empty() {
+            return 0;
+        }
+        match self.store.delete_messages_by_ids(session_id, ids).await {
+            Ok(n) => n,
+            Err(err) => {
+                warn!(session_id = %session_id, "回滚静默心跳消息失败: {err:#}");
+                0
+            }
+        }
+    }
+
     /// 手动触发某会话的带前情提要安全压缩（供 Web 调试台一键压缩）
     pub async fn compact_session_now(&self, session_id: &str) -> Result<usize> {
         let cfg = self.config.snapshot().await;
@@ -599,9 +617,13 @@ impl AgentEngine {
 
         // 持久化本轮用户消息（待确认完成或工具已触发前先暂存，若未发副作用就被打断则丢弃旧生成，保留合并后的新消息）
         let mut user_persisted = false;
+        let mut appended_msg_ids: Vec<String> = Vec::new();
         let mut turn_tainted = ctx.initial_tainted;
-        // 防绕过熔断器：一旦本轮触发安全红线 Deny（如群聊索要凭据），本轮剩余步骤立即锁死所有 SystemExec 调用
-        let mut security_deny_lockdown = false;
+        // 防绕过熔断器拆分：
+        // - hard_deny_lockdown：仅在真安全红线/非主人越权 Deny 时触发，锁死本轮所有 SystemExec 与 ExternalSend；
+        // - credential_ask_pending：主人私聊触发敏感凭据审批单 Ask 后置位，仅阻止本轮重复试探凭据路径，绝不锁死汇报与无关常规命令。
+        let mut hard_deny_lockdown = false;
+        let mut credential_ask_pending = false;
 
         let mut tool_defs = self.tools.list_definitions().await;
         tool_defs.retain(|d| is_tool_visible_for_role(d, ctx.actor_role, &cfg.security));
@@ -749,6 +771,7 @@ impl AgentEngine {
                 self.store
                     .append_message(&ctx.session_id, &ctx.user_message)
                     .await?;
+                appended_msg_ids.push(ctx.user_message.id.clone());
                 user_persisted = true;
             }
 
@@ -761,6 +784,7 @@ impl AgentEngine {
             self.store
                 .append_message(&ctx.session_id, &assistant_msg)
                 .await?;
+            appended_msg_ids.push(assistant_msg.id.clone());
 
             if resp.tool_calls.is_empty() {
                 final_reply = resp.content;
@@ -783,7 +807,7 @@ impl AgentEngine {
                 let action_summary = summarize_tool_action(&tc.name, &parsed_args);
                 let t0 = Instant::now();
 
-                let decision = if security_deny_lockdown
+                let decision = if hard_deny_lockdown
                     && matches!(risk_tier, ToolRiskTier::SystemExec | ToolRiskTier::ExternalSend)
                 {
                     PolicyDecision::Deny {
@@ -803,7 +827,7 @@ impl AgentEngine {
 
                 let mut out = match decision {
                     PolicyDecision::Deny { reason } => {
-                        security_deny_lockdown = true;
+                        hard_deny_lockdown = true;
                         turn_tainted = true;
                         warn!(
                             session_id = %ctx.session_id,
@@ -870,9 +894,25 @@ impl AgentEngine {
                             )
                             .await;
                             res
+                        } else if is_credential && credential_ask_pending {
+                            let reason_msg = "本轮已生成敏感凭据审批单，请直接向主人展示已有审批单号等待确认，严禁重试或换方式访问受保护凭据。";
+                            self.audit(
+                                &ctx.session_id,
+                                &ctx.channel,
+                                &ctx.sender_id,
+                                ctx.actor_role,
+                                &tc.name,
+                                risk_tier,
+                                turn_tainted,
+                                "deny",
+                                reason_msg,
+                                &summary,
+                            )
+                            .await;
+                            ToolOutput::err(reason_msg)
                         } else {
                             if is_credential {
-                                security_deny_lockdown = true;
+                                credential_ask_pending = true;
                             }
                             let ticket = self
                                 .approvals
@@ -1036,6 +1076,7 @@ impl AgentEngine {
                 let tool_msg = ChatMessage::tool_result(tc.id.clone(), tc.name.clone(), out.content);
                 history.push(tool_msg.clone());
                 self.store.append_message(&ctx.session_id, &tool_msg).await?;
+                appended_msg_ids.push(tool_msg.id.clone());
             }
 
             if step + 1 == max_steps {
@@ -1076,6 +1117,8 @@ impl AgentEngine {
             completion_tokens: total_completion_tokens,
             cached_tokens: total_cached_tokens,
             frozen_prefix_sha256: last_frozen_sha,
+            appended_msg_ids,
+            had_side_effects: ctx.side_effect_committed.load(Ordering::SeqCst),
         })
     }
 }

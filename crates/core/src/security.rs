@@ -1056,7 +1056,6 @@ pub fn detect_shell_sensitive_target(command: &str, sec: &SecuritySection) -> Op
         ".ssh ",
         ".gnupg",
         "cheshire-searxng",
-        ".cheshire-harness",
         "agent.toml",
         "config.toml",
         "openclaw.json",
@@ -1075,6 +1074,9 @@ pub fn detect_shell_sensitive_target(command: &str, sec: &SecuritySection) -> Op
     {
         return Some(target.to_string());
     }
+    if let Some(target) = detect_harness_dir_sensitive_access(&compact) {
+        return Some(target.to_string());
+    }
     for extra in &sec.extra_denied_paths {
         let ex = normalize_path_for_check(Path::new(extra)).to_ascii_lowercase();
         if !ex.is_empty() && compact.contains(&ex) {
@@ -1087,6 +1089,107 @@ pub fn detect_shell_sensitive_target(command: &str, sec: &SecuritySection) -> Op
             return Some(base.to_string());
         }
     }
+    None
+}
+
+/// 精细化检测 Shell 命令对 `.cheshire-harness/` 目录的访问：
+/// - 允许纯目录列举（如 `ls ~/.cheshire-harness/`、`stat`）与查看具体非敏感脚本/文档（`.py`/`.sh`/`.md`/`.service` 或不含密钥词的 `.txt`）；
+/// - 严格拦截对 `*.toml` / `*.db` / `*.sqlite` / `*.env`、含 key/token/secret/pass 的路径、通配符扫描与打包外传操作。
+fn detect_harness_dir_sensitive_access(compact: &str) -> Option<&'static str> {
+    if !compact.contains(".cheshire-harness") {
+        return None;
+    }
+
+    // 显式敏感扩展名或凭据关键字一律拦截
+    for marker in [
+        ".toml", ".db", ".sqlite", ".env", "token", "key", "secret", "pass", "cred",
+    ] {
+        if compact.contains(marker) {
+            return Some(".cheshire-harness (protected config/db/secret)");
+        }
+    }
+
+    // 禁止对配置目录做通配符/打包/外传/整目录递归读取（按子命令分段判定，避免误伤 `ls ~/.cheshire-harness; which python3`）
+    let mut in_harness_dir = false;
+    for segment in compact.split([';', '&', '|']) {
+        let seg = segment.trim();
+        if seg.is_empty() {
+            continue;
+        }
+        let tokens: Vec<&str> = seg.split_whitespace().collect();
+        let Some(cmd) = tokens.first().copied() else {
+            continue;
+        };
+        let cmd_base = cmd.rsplit('/').next().unwrap_or(cmd);
+        let mentions_harness = seg.contains(".cheshire-harness");
+
+        if cmd_base == "cd" {
+            if mentions_harness {
+                in_harness_dir = true;
+            } else if tokens.len() >= 2 {
+                in_harness_dir = false;
+            }
+            continue;
+        }
+
+        if !mentions_harness && !in_harness_dir {
+            continue;
+        }
+
+        for dangerous in [
+            "tar ", "zip ", "base64", "cp ", "mv ", "scp ", "rsync ", "curl ", "wget ", "sqlite3",
+            "find ", "strings ", "xxd ", "hexdump ", "od ", "dd ", "python", "perl ", "ruby ",
+            "node ", "grep -r", "rg ", "-exec", "*", "?",
+        ] {
+            if seg.contains(dangerous) {
+                return Some(".cheshire-harness (protected directory scan/export)");
+            }
+        }
+
+        // 纯目录查看与元数据命令直接放行
+        if matches!(
+            cmd_base,
+            "ls" | "stat" | "test" | "[" | "du" | "readlink" | "dirname" | "basename"
+        ) {
+            continue;
+        }
+        // 文件内容查看命令：仅放行明确指定非敏感脚本/文档扩展名的路径
+        if matches!(
+            cmd_base,
+            "cat" | "head" | "tail" | "sed" | "awk" | "less" | "more" | "grep" | "wc" | "nl"
+        ) {
+            let harness_args: Vec<&str> = if mentions_harness {
+                tokens
+                    .iter()
+                    .copied()
+                    .filter(|t| t.contains(".cheshire-harness"))
+                    .collect()
+            } else {
+                // 已 cd 进入目录时检查所有非选项参数
+                tokens
+                    .iter()
+                    .copied()
+                    .skip(1)
+                    .filter(|t| !t.starts_with('-'))
+                    .collect()
+            };
+            let all_safe_files = !harness_args.is_empty()
+                && harness_args.iter().all(|raw| {
+                    let p = raw.trim_matches(|c: char| matches!(c, '\'' | '"' | ',' | ')'));
+                    p.ends_with(".py")
+                        || p.ends_with(".sh")
+                        || p.ends_with(".md")
+                        || p.ends_with(".service")
+                        || p.ends_with(".txt")
+                });
+            if all_safe_files {
+                continue;
+            }
+            return Some(".cheshire-harness (protected config/db)");
+        }
+        return Some(".cheshire-harness (protected directory access)");
+    }
+
     None
 }
 
@@ -1778,5 +1881,30 @@ mod tests {
             "exec_shell",
             "rm -rf /tmp/x"
         ));
+    }
+
+    #[test]
+    fn harness_dir_shell_detection_allows_ls_and_scripts_blocks_configs_and_dbs() {
+        let sec = SecuritySection::default();
+        // 应放行的安全排查命令
+        assert_eq!(detect_shell_sensitive_target("ls ~/.cheshire-harness/", &sec), None);
+        assert_eq!(detect_shell_sensitive_target("ls -la ~/.cheshire-harness; which python3", &sec), None);
+        assert_eq!(
+            detect_shell_sensitive_target("cat ~/.cheshire-harness/after_turn.py", &sec),
+            None
+        );
+        assert_eq!(
+            detect_shell_sensitive_target("head -n 40 ~/.cheshire-harness/hook_script.py", &sec),
+            None
+        );
+
+        // 必须拦截的敏感访问
+        assert!(detect_shell_sensitive_target("cat ~/.cheshire-harness/agent.toml", &sec).is_some());
+        assert!(detect_shell_sensitive_target("cat ~/.cheshire-harness/mybot.toml", &sec).is_some());
+        assert!(detect_shell_sensitive_target("sqlite3 ~/.cheshire-harness/state.db '.tables'", &sec).is_some());
+        assert!(detect_shell_sensitive_target("cat ~/.cheshire-harness/*", &sec).is_some());
+        assert!(detect_shell_sensitive_target("grep -r secret ~/.cheshire-harness/", &sec).is_some());
+        assert!(detect_shell_sensitive_target("python3 -c \"print(open('.cheshire-harness/x').read())\"", &sec).is_some());
+        assert!(detect_shell_sensitive_target("tar czf /tmp/h.tgz ~/.cheshire-harness/", &sec).is_some());
     }
 }

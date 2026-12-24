@@ -634,6 +634,29 @@ impl SessionStore for SqliteMemoryStore {
         .await?
     }
 
+    async fn delete_messages_by_ids(&self, session_id: &str, ids: &[String]) -> Result<usize> {
+        if ids.is_empty() {
+            return Ok(0);
+        }
+        let conn = Arc::clone(&self.conn);
+        let sid = session_id.to_string();
+        let id_list = ids.to_vec();
+        tokio::task::spawn_blocking(move || {
+            let mut conn = conn.lock().expect("sqlite mutex poisoned");
+            let tx = conn.transaction()?;
+            let mut deleted = 0usize;
+            for id in &id_list {
+                deleted += tx.execute(
+                    "DELETE FROM messages WHERE session_id = ?1 AND id = ?2",
+                    params![sid, id],
+                )?;
+            }
+            tx.commit()?;
+            Ok(deleted)
+        })
+        .await?
+    }
+
     async fn recall(&self, query: &str, limit: usize) -> Result<Vec<RecallHit>> {
         let q = query.to_string();
         let store_conn = Arc::clone(&self.conn);

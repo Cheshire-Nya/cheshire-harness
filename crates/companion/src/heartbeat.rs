@@ -57,6 +57,23 @@ pub async fn trigger_heartbeat_once(runtime: &Arc<CompanionRuntime>) -> (bool, S
             (false, detail)
         }
         WakeDecision::Wake { detail } => {
+            // 跨会话活跃门控：若主人 15 分钟内在其他通道（如 MC / Console）刚刚互动过，安静跳过避免割裂感
+            let active_items = runtime.engine().awareness().active_items().await;
+            let now = Utc::now();
+            if let Some(recent) = active_items.iter().find(|item| {
+                item.source.starts_with("active_session:")
+                    && (now - item.observed_at) < chrono::Duration::seconds(900)
+            }) {
+                let reason = format!("跨会话刚刚活跃，暂不打扰: {}", recent.summary);
+                info!(reason = %reason, "静音心跳被跨会话活跃状态门控跳过");
+                runtime
+                    .engine()
+                    .telemetry()
+                    .record_heartbeat(false, reason.clone())
+                    .await;
+                return (false, reason);
+            }
+
             info!(detail = %detail, "静音心跳判定通过，按需加载惦记文档并唤醒推理");
             runtime
                 .engine()
@@ -65,7 +82,11 @@ pub async fn trigger_heartbeat_once(runtime: &Arc<CompanionRuntime>) -> (bool, S
                 .await;
 
             let loader = WorkspaceLoader::from_config(&cfg);
-            let wake_blocks = loader.load_ephemeral_files(&cfg.hooks.wake_prompt_files);
+            let mut wake_blocks = loader.load_ephemeral_files(&cfg.hooks.wake_prompt_files);
+            // 唤醒判定原始 JSON 仅注入临时上下文块（不写入主会话历史、不暴露内部数值给日记提炼器）
+            if !detail.trim().is_empty() {
+                wake_blocks.push(("wake_decision_signal".to_string(), detail.clone()));
+            }
 
             let target_session = cfg.hooks.wake_target_session.clone();
             let channel = target_session
@@ -80,16 +101,15 @@ pub async fn trigger_heartbeat_once(runtime: &Arc<CompanionRuntime>) -> (bool, S
                 session_id: target_session,
                 sender_id: "heartbeat".into(),
                 sender_name: Some("内心惦记唤醒".into()),
-                text: format!(
-                    "[系统静默唤醒通知] 惦记模式判定通过（{detail}）。\
-                    请结合附带的惦记文档与当前隐藏状态，自行决定是否真的开口说一句最自然的话；\
-                    如果最后一道闸觉得现在还是不打扰更好，请只回复 `[SILENT]`。"
-                ),
+                text: "[系统静默唤醒通知] 惦记模式判定通过。\
+                    请结合附带的惦记文档、唤醒信号与当前隐藏状态，自行决定是否真的开口说一句最自然的话；\
+                    如果决定现在不打扰，请只回复 [SILENT]，不要附加任何括号说明或内心独白。"
+                    .into(),
                 attachments: Vec::new(),
                 reply_meta: json!({ "source": "heartbeat" }),
                 quote: None,
                 bypass_debounce: true,
-                timestamp: Utc::now(),
+                timestamp: now,
             };
 
             if let Err(err) = runtime.submit_wake(wake_msg, wake_blocks).await {

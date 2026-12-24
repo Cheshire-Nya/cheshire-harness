@@ -5,7 +5,9 @@
 use crate::coordinator::TurnCoordinator;
 use crate::hooks::HookRunner;
 use crate::idle::IdleConsolidator;
-use crate::pacer::{compute_bubble_delay_ms, parse_reply_and_split};
+use crate::pacer::{
+    compute_bubble_delay_ms, is_standalone_silent_token, parse_reply_and_split_with_mode,
+};
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
 use cheshire_core::kv_prompt::parse_timezone_offset_secs;
@@ -515,6 +517,8 @@ async fn execute_merged_turn(
         .or_else(|| Some(last_msg.sender_id.clone()));
     let reply_meta = last_msg.reply_meta.clone();
 
+    let is_heartbeat = sender_id == "heartbeat"
+        || reply_meta.get("source").and_then(Value::as_str) == Some("heartbeat");
     let is_internal_webhook = reply_meta
         .get("source")
         .and_then(Value::as_str)
@@ -557,6 +561,8 @@ async fn execute_merged_turn(
                             completion_tokens: 0,
                             cached_tokens: 0,
                             frozen_prefix_sha256: String::new(),
+                            appended_msg_ids: Vec::new(),
+                            had_side_effects: false,
                         },
                         bubbles: vec![outcome.deliver_text],
                         voice_audios: Vec::new(),
@@ -590,6 +596,8 @@ async fn execute_merged_turn(
                             completion_tokens: 0,
                             cached_tokens: 0,
                             frozen_prefix_sha256: String::new(),
+                            appended_msg_ids: Vec::new(),
+                            had_side_effects: false,
                         },
                         bubbles: vec![msg],
                         voice_audios: Vec::new(),
@@ -627,11 +635,40 @@ async fn execute_merged_turn(
     let workspace = ws_res.unwrap_or_default();
     let user_plain = user_message.plain_text();
 
+    // 跨会话活跃状态自动同步：非主唤醒目标通道（如 MC / 其他终端）的主人互动实时写入感知池，供 QQ 与心跳门控共享
+    if is_owner
+        && !is_heartbeat
+        && !matches!(
+            channel.as_str(),
+            "dream" | "cron" | "reminder" | "webhook" | "eye-review"
+        )
+        && session_id != cfg.hooks.wake_target_session
+    {
+        let preview: String = user_plain
+            .replace(['\r', '\n'], " ")
+            .trim()
+            .chars()
+            .take(60)
+            .collect();
+        if !preview.is_empty() {
+            engine
+                .awareness()
+                .push(
+                    format!("active_session:{channel}"),
+                    format!("主人刚刚在 {channel} 会话（{session_id}）中与你互动：{preview}"),
+                    900,
+                )
+                .await;
+        }
+    }
+
     // 若启用边生成边吐气泡（stream_bubbles）且存在外部 Sink，则在 SSE 中实时切出首段气泡立刻发出！
+    // 心跳唤醒轮次禁用提前抢发，确保完整判定非静默后再外发。
     let streamed_count = Arc::new(AtomicUsize::new(0));
     let (engine_tx, bubble_task) = if let Some(ref active_sink) = sink
         && cfg.companion.stream_bubbles
         && cfg.companion.bubble_split
+        && !is_heartbeat
     {
         let (tx, mut rx) = mpsc::unbounded_channel::<EngineEvent>();
         let sink_c = Arc::clone(active_sink);
@@ -645,6 +682,7 @@ async fn execute_merged_turn(
         let task = tokio::spawn(async move {
             let mut buf = String::new();
             let mut tool_seen = false;
+            let mut stream_paused = false;
             while let Some(ev) = rx.recv().await {
                 if let Some(ftx) = &forward_tx {
                     let _ = ftx.send(ev.clone());
@@ -655,7 +693,7 @@ async fn execute_merged_turn(
                         buf.clear();
                     }
                     EngineEvent::ContentDelta(delta) => {
-                        if tool_seen {
+                        if tool_seen || stream_paused {
                             continue;
                         }
                         buf.push_str(&delta);
@@ -664,17 +702,36 @@ async fn execute_merged_turn(
                             continue;
                         }
                         while let Some(pos) = buf.find("\n\n") {
-                            if sent_cnt.load(Ordering::SeqCst) >= max_early {
+                            let cur_sent = sent_cnt.load(Ordering::SeqCst);
+                            if cur_sent >= max_early {
                                 break;
                             }
                             let para = buf[..pos].trim().to_string();
                             buf.drain(..pos + 2);
-                            if para.is_empty()
-                                || para.eq_ignore_ascii_case("[SILENT]")
-                                || para.eq_ignore_ascii_case("NO_REPLY")
-                                || para.eq_ignore_ascii_case("HEARTBEAT_OK")
-                            {
+                            if para.is_empty() {
                                 continue;
+                            }
+                            // 严格防抢发：首段若是括号内心独白或以静默令牌开头，立即暂停流式抢发，交由轮次结束后统一安全解析
+                            let starts_with_token = {
+                                let p = para.trim_start();
+                                ["[SILENT]", "NO_REPLY", "HEARTBEAT_OK"].iter().any(|tok| {
+                                    p.len() >= tok.len()
+                                        && p.is_char_boundary(tok.len())
+                                        && p[..tok.len()].eq_ignore_ascii_case(tok)
+                                })
+                            };
+                            if cur_sent == 0
+                                && (is_standalone_silent_token(&para)
+                                    || para.starts_with('（')
+                                    || para.starts_with('(')
+                                    || starts_with_token)
+                            {
+                                stream_paused = true;
+                                break;
+                            }
+                            if cur_sent > 0 && is_standalone_silent_token(&para) {
+                                stream_paused = true;
+                                break;
                             }
                             // 一旦已经把第一句气泡发给了用户，本轮视为已产生外部输出副作用，不再打断
                             committed_c.store(true, Ordering::SeqCst);
@@ -725,7 +782,19 @@ async fn execute_merged_turn(
     }
 
     // 解析短气泡 + 情绪语音标签（<voice>）+ 图片/表情包标签（<image>）
-    let parsed = parse_reply_and_split(&turn_res.reply_text, &cfg.companion);
+    let parsed = parse_reply_and_split_with_mode(&turn_res.reply_text, &cfg.companion, is_heartbeat);
+
+    // 静默心跳无损回滚：若心跳判定静默且未产生任何对外发送/副作用，抹除本轮主会话消息保持上下文干净
+    let rolled_back_silent_hb = is_heartbeat
+        && parsed.is_silent
+        && !turn_res.had_side_effects
+        && streamed_count.load(Ordering::SeqCst) == 0;
+    if rolled_back_silent_hb {
+        let removed = engine
+            .rollback_turn_messages(&session_id, &turn_res.appended_msg_ids)
+            .await;
+        info!(session_id = %session_id, removed, "静默心跳轮次已回滚，未污染主会话历史");
+    }
 
     // 合成 Breeze 情绪语音
     let mut voice_audios = Vec::new();
@@ -798,8 +867,10 @@ async fn execute_merged_turn(
         }
     }
 
-    // 喂给空闲异步提炼器（零阻塞）
-    if let Some(consolidator) = idle {
+    // 喂给空闲异步提炼器（零阻塞；静默轮次与静默心跳一律跳过，避免垃圾记忆污染）
+    if !parsed.is_silent
+        && let Some(consolidator) = idle
+    {
         consolidator
             .record_turn(&session_id, &user_plain, &turn_res.reply_text)
             .await;
@@ -813,6 +884,7 @@ async fn execute_merged_turn(
             "sender_id": sender_id,
             "user_text": user_plain,
             "reply_text": turn_res.reply_text,
+            "is_silent": parsed.is_silent,
             "steps": turn_res.steps,
             "ttft_ms": turn_res.ttft_ms,
         }),
