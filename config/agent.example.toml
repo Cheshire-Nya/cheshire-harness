@@ -17,14 +17,14 @@ bootstrap_max_chars = 45000
 bootstrap_files = ["IDENTITY.md", "SOUL.md", "USER.md", "TOOLS.md", "AGENTS.md"]
 
 [llm]
-# 直连 LAN 统一模型路由网关（本地 512K Radiance 优先，自动云端兜底）
-base_url = "http://127.0.0.1:8390/v1"
-api_key = "REPLACE_WITH_LANROUTER_KEY"
-# 也可用环境变量注入密钥：api_key_env = "LANROUTER_API_KEY"
-model = "chat.default"
+# 直连任意 OpenAI 兼容 API（如 OpenAI / DeepSeek / 通义 / 本地推理网关）
+base_url = "https://api.openai.com/v1"
+api_key = "REPLACE_WITH_API_KEY"
+# 也可用环境变量注入密钥：api_key_env = "OPENAI_API_KEY"
+model = "gpt-4o-mini"
 max_tokens = 8192
 timeout_secs = 300
-# 日常聊天发图直接编码送入 Qwen4 原生视觉塔（不经 VL4B）
+# 日常聊天发图自动缩放编码后直传主模型原生视觉输入
 vision_max_edge = 1568
 vision_jpeg_quality = 85
 
@@ -84,8 +84,8 @@ asr_url = "http://127.0.0.1:8092/v1/audio/transcriptions"
 asr_api_key = ""
 # asr_api_key_file = "/path/to/.config/asr_token.txt"
 asr_model = "sensevoice"
-# 仅在给 Agent 布置大批量识图任务时通过 vl4b_batch_vision 工具按需调用
-vl4b_url = "http://127.0.0.1:8083/v1/chat/completions"
+# 可选：专用于大批量图片识别/OCR 的独立视觉端点（日常单图查看直接走主模型原生视觉）
+vl4b_url = ""
 vl4b_model = "vl4b"
 comfy_url = "http://127.0.0.1:8097"
 
@@ -172,6 +172,7 @@ approval_enabled = true
 approval_ttl_secs = 120
 taint_escalation = true
 protect_sensitive_paths = true
+# 额外受保护的自定义敏感路径前缀（按需添加，如自建服务的 token 目录）
 extra_denied_paths = []
 block_dangerous_shell = true
 frame_untrusted_content = true
@@ -191,7 +192,8 @@ allowed_send_targets = []
 # group_main = "qqbot:group:REPLACE_GROUP_OPENID"
 
 [security.compute_guard]
-enabled = true
+# 默认关闭；仅在本地自部署 GPU 生图/推理服务且需要给非主人让路时按需开启
+enabled = false
 # router_health_url = "http://127.0.0.1:8390/health"
 # inference_metrics_url = "http://127.0.0.1:8080/metrics"
 gpu_busy_threshold_pct = 65

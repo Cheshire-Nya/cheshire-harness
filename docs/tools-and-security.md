@@ -42,7 +42,7 @@
 | `view_image` | — | `image_path`, `image_paths`, `items`, `prompt` | `read_only` | `false` | 读取本地图片（1~4 张）并直通主模型原生视觉塔识别画面，无需 VL4B |
 | `vl4b_batch_vision` | `image_paths`, `prompt` | `items` | `read_only` | `false` | 专用于大批量图片识别/批量截图 OCR 的本地 VL4B 工具 |
 | `breeze_speak` | `text` | `instruct`, `voice` | `safe_compute` | `true` | 调用 Breeze TTS 生成情绪语音音频文件 |
-| `comfy_generate` | `prompt` | `negative_prompt`, `width`, `height` | `safe_compute` | `true` | 调用 ComfyUI / 生图 API；非主人调用受 `ComputeGuard` 动态算力限流 |
+| `comfy_generate` | `prompt` | `negative_prompt`, `width`, `height` | `safe_compute` | `true` | 调用 ComfyUI / 自定义生图 API；启用 `ComputeGuard` 时非主人调用受动态算力限流 |
 
 ### 1.5 联网搜索与网页抓取（2 个）
 
@@ -81,7 +81,7 @@
 
 1. 若 `security.enabled = false`、`security.owner_ids` 为空、或属于内部来源（`webhook` / `reminder` / `cron` / `background_job` / `heartbeat` / `console`）→ `owner`。
 2. 若通道属于 `console` / `cli` / `repl` / `dream` / `eye-review` / `reminder` / `cron` / `webhook` / `a2a` → `owner`。
-3. 若 `sender_id` 属于内置系统身份（`heartbeat`、`scheduler`、`reminder`、`cron`、`background-worker`、`console`、`console-user`、`cli`、`local-owner`、`agent-eye`）→ `owner`。
+3. 若 `sender_id` 属于内置系统身份（`heartbeat`、`scheduler`、`reminder`、`cron`、`background-worker`、`console`、`console-user`、`cli`、`local-owner`）→ `owner`。
 4. 命中 `security.owner_ids` → `owner`。
 5. 命中 `security.trusted_user_ids` → `trusted_user`。
 6. 其他 → `guest`。
@@ -108,7 +108,7 @@
 1. **绝对红线毁灭命令**（任何角色均 `Deny`）：如 `rm -rf /`、`rm -fr /*`、`mkfs.`、fork 炸弹、`dd if=/dev/zero of=/dev/`、覆盖 `/dev/sda`/`/dev/nvme`、`chmod -R 777 /`。
 2. **凭据与敏感路径访问检测**：
    * 非主人 → `Deny`；主人群聊 → `Deny`；主人私聊 → `Ask`（`is_credential = true`，原文不落库）。
-   * 受保护路径含：`/.ssh`、`/.gnupg`、`/.config/cheshire-searxng`、`/.config/agent-eye`、`/var/lib/agent-eye/token`、`/etc/cheshire-searxng`、`/etc/shadow`、`/etc/gshadow`、`/etc/sudoers`、`/.openclaw/openclaw.json`、`/.aws/credentials`、以及 `security.extra_denied_paths`。
+   * 受保护路径含：`/.ssh`、`/.gnupg`、`/etc/shadow`、`/etc/gshadow`、`/etc/sudoers`、`/.openclaw/openclaw.json`、`/.aws/credentials`、以及 `security.extra_denied_paths` 中自定义的任意服务凭据目录。
    * **`.cheshire-harness/` 精细化检测（v0.5.2）**：
      * `read_file` 等文件工具仅拦截 `/.cheshire-harness/*.toml`。
      * `exec_shell` 按子命令分段检查：放行纯目录查看（`ls`、`stat`、`du` 等）和查看明确非敏感脚本/文档扩展名（`.py`、`.sh`、`.md`、`.service`、`.txt` 且不含敏感关键词）；**严格拦截**任何触及 `.toml` / `.db` / `.sqlite` / `.env`、`token` / `key` / `secret` / `pass` / `cred`、通配符 `*`/`?`、打包导出（`tar`/`zip`/`base64`/`scp`/`curl`）及 `cd ~/.cheshire-harness` 后的脚本读取。
@@ -147,9 +147,9 @@
 
 ---
 
-## 6. 动态算力感知限流（`ComputeGuard`）
+## 6. 可选动态算力感知限流（`ComputeGuard`，默认关闭）
 
-针对非主人调用 `comfy_generate` 等 `safe_compute` 工具，Harness 会实时探测三级信号：
+仅推荐本地自部署 GPU 生图/推理服务时开启（`[security.compute_guard].enabled = true`）。开启后针对非主人调用 `comfy_generate` 等 `safe_compute` 工具，Harness 会实时探测三级信号：
 1. 路由网关健康接口（`router_health_url`：`inflight` / `running` / `queued` / `shed_active`）
 2. 推理引擎 Prometheus 指标接口（`inference_metrics_url`：`num_requests_running` / `waiting`）
 3. 本机 GPU 利用率（`gpu_moderate_threshold_pct` / `gpu_busy_threshold_pct`）

@@ -1,4 +1,4 @@
-//! 面向本地 512K Radiance 的 4 段式 KV-Cache 优先提示词编译器。
+//! 4 段式 Prompt Caching / KV-Cache 优先提示词编译器。
 //!
 //! 分段原则：
 //! - Segment 0（冻结前缀）：人设 + 核心规则 + 确定性排序的 Skill 索引，几乎不变，确保 Prefix KV 100% 命中。
@@ -83,7 +83,7 @@ impl KvPromptCompiler {
             "# Runtime Identity\nYou are {agent_name}, running on Cheshire Harness.\n\
             Tool & multimodal guidelines:\n\
             - Daily chat images are delivered natively to your vision input; examine them directly.\n\
-            - To inspect local image files on disk (e.g. phone screenshots in `eye-shots/` or generated images), call `view_image` (uses main Qwen4 native vision directly).\n\
+            - To inspect local image files on disk (e.g. screenshots or generated images), call `view_image` (uses the main model's native vision input directly).\n\
             - Use `vl4b_batch_vision` only for bulk/batch image recognition tasks.\n\
             - For live web information (news, weather, docs, facts) use `web_search`; to read a specific web page use `web_fetch` (automatically escalates from HTTP to Reader and real headless Chromium browser when needed).\n\
             - For user reminders or recurring alarms, use `schedule_reminder` / `list_reminders` / `cancel_reminder` (persisted in SQLite across restarts).\n\

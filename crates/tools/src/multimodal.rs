@@ -1,5 +1,5 @@
 //! 专职多模态工具：
-//! - `view_image`：读取本地单张/少量图片（如手机之眼截图、生图产物）并直通主模型原生视觉塔（Qwen4）识别，不依赖睡眠中的 VL4B。
+//! - `view_image`：读取本地单张/少量图片（如截图、生图产物）并直通主模型原生视觉输入识别，无需依赖独立批量识图服务。
 //! - `vl4b_batch_vision`：仅在批量识图/大量截图 OCR 任务时按需调用 VL4B；当 VL4B 离线且图片数 ≤ 3 时自动回退主模型原生视觉塔。
 //! - `breeze_speak`：主动调用 Breeze TTS (:8091) 合成情绪语音并保存音频文件。
 //! - `comfy_generate`：调用本地生图服务生成图片。
@@ -94,7 +94,7 @@ fn load_image_as_data_uri(
     Ok(prepare_image_for_vision(&bytes, mime, max_edge, jpeg_quality))
 }
 
-/// 直通主模型（如大主机 Radiance 上常驻的 Qwen4）原生视觉塔识图
+/// 直通主模型原生视觉输入识图
 async fn call_main_llm_vision(
     http: &Client,
     cfg: &AgentConfig,
@@ -159,7 +159,7 @@ impl ToolHandler for ViewImageTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: "view_image".into(),
-            description: "读取本地图片文件（如 eye-shots/ 手机截图、outputs/ 生图产物，单次 1~4 张）并直通主模型原生视觉塔（Qwen4）识别画面内容，无需依赖 VL4B。".into(),
+            description: "读取本地图片文件（如截图、生图产物，单次 1~4 张）并直通主模型原生视觉输入识别画面内容，无需依赖独立批量识图服务。".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -238,7 +238,7 @@ impl ToolHandler for Vl4bBatchVisionTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: "vl4b_batch_vision".into(),
-            description: "专用于大批量图片识别/批量截图 OCR 的本地 VL4B 工具（日常单图查看本地截图请优先用 view_image 直通 Qwen4 原生视觉塔）。".into(),
+            description: "专用于大批量图片识别/批量截图 OCR 的本地 VL4B 工具（日常单图查看请优先用 view_image 直通主模型原生视觉输入）。".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -331,7 +331,7 @@ impl ToolHandler for Vl4bBatchVisionTool {
                 )
                 .unwrap_or(data_uri);
                 match call_main_llm_vision(&self.http, &cfg, &[hi_uri], prompt).await {
-                    Ok(txt) => results.push(format!("- {p_str} [Qwen4原生视觉]: {txt}")),
+                    Ok(txt) => results.push(format!("- {p_str} [主模型原生视觉]: {txt}")),
                     Err(e2) => results.push(format!(
                         "- {p_str}: {vl4b_err}；回退主模型视觉亦失败 ({e2})"
                     )),
@@ -407,7 +407,7 @@ impl ToolHandler for ComfyGenerateTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: "comfy_generate".into(),
-            description: "调用本地 ComfyUI / tiny_ai_api 生图接口生成图片（非主人调用时受跨主机算力感知动态限流调度：全局有重任务在跑时自动让路，闲时放宽）。".into(),
+            description: "调用本地 ComfyUI 或自定义生图 API 生成图片（启用 ComputeGuard 时，非主人调用受算力感知动态限流调度）。".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {

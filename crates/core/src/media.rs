@@ -1,5 +1,5 @@
 //! 媒体预处理与本地语音服务集成：
-//! - 图片：轻量控分辨率后编码为标准 data URI，直通 Qwen4 原生视觉塔（不经 VL4B）
+//! - 图片：轻量控分辨率后编码为标准 data URI，直通主模型原生视觉输入
 //! - 语音入站：调用 tiny-voice-asr (SenseVoice) 转文字
 //! - 语音出站：调用 Breeze TTS 适配器（支持情绪 instruct 多音色自动路由）
 
@@ -15,7 +15,7 @@ use std::io::Cursor;
 use std::time::Duration;
 use tracing::warn;
 
-/// 将原始图片按最大边长等比缩放并编码为 `data:image/jpeg;base64,...`（供 Qwen4 原生视觉塔直看）
+/// 将原始图片按最大边长等比缩放并编码为 `data:image/jpeg;base64,...`（供主模型原生视觉输入直看）
 pub fn prepare_image_for_vision(
     bytes: &[u8],
     mime_hint: &str,

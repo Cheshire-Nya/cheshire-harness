@@ -32,7 +32,7 @@ use tracing_subscriber::EnvFilter;
 #[command(
     name = "cheshire-agent",
     version,
-    about = "Cheshire Harness — 面向本地 512K KV-Cache 与陪伴型双 Agent 的轻量 Rust Harness"
+    about = "Cheshire Harness — 轻量、高性能、兼容 OpenClaw 无缝迁移的 Rust 陪伴型 Agent Harness"
 )]
 struct Cli {
     #[arg(short, long, default_value = "config/agent.toml")]

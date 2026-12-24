@@ -46,7 +46,7 @@ crates/
 | `evaluate_tool_policy` | `security.rs` | 统一三态权限评估（`Allow / Ask / Deny`） |
 | `detect_shell_sensitive_target` | `security.rs` | 检测 Shell 命令敏感目标，内置 `.cheshire-harness/` 子命令级精细化放行/拦截 |
 | `ApprovalManager` | `security.rs` | 审批单生命周期与 `SessionGrant` 管理；`parse_owner_decision` 解析主人自然语言审批口令 |
-| `ComputeGuard` | `security.rs` | 跨主机路由网关 + 推理指标 + 本机 GPU 动态算力探测与令牌桶限流 |
+| `ComputeGuard` | `security.rs` | 可选（默认关闭）的路由网关 + 推理指标 + 本机 GPU 动态算力探测与令牌桶限流 |
 | `AwarenessPool` | `awareness.rs` | 带 TTL 与按 `source` 去重的静默环境感知池（含 `active_session:{channel}` 跨会话状态） |
 | `ConfigStore` | `config.rs` | 基于 `notify` 的 TOML 配置热重载与 `update_and_persist` 原子写回 |
 | `TelemetryHub` | `telemetry.rs` | 遥测指标聚合与 `broadcast` SSE 事件总线 |

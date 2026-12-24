@@ -1,7 +1,7 @@
 //! 原生 Tencent QQ 官方 Bot API v2 通道（Rust tokio-tungstenite）：
 //! - OAuth AppAccessToken 自动提前刷新
 //! - 严格心跳 ACK 看门狗（连续 2 次丢 ACK 立刻主动断开并指数退避重连，彻底淘汰外部 qq-ws-watchdog.timer）
-//! - 支持 RESUME 序列号续传、C2C 与群 @ 消息接收、图片直通 Qwen4 视觉塔、语音条走 ASR、以及防重复 msg_seq 气泡发送。
+//! - 支持 RESUME 序列号续传、C2C 与群 @ 消息接收、图片直通主模型原生视觉输入、语音条走 ASR、以及防重复 msg_seq 气泡发送。
 
 use anyhow::{Context, Result, anyhow};
 use async_trait::async_trait;
@@ -1327,7 +1327,7 @@ fn extract_qq_mentions(
 
 /// 通用 QQ 附件解析与落盘：
 /// - 支持任意文件类型（图片/语音/文档/压缩包/视频/APK/二进制，受 max_attachment_bytes 上限保护）统一落盘至 `<workspace>/inbox/YYYY-MM-DD/<HHMMSS>-<rand4>-<safe_filename>`
-/// - 图片同时直通 Qwen4 原生视觉塔（复用已下载字节避免重复拉取）；语音条同时送 ASR 转写。
+/// - 图片同时直通主模型原生视觉输入（复用已下载字节避免重复拉取）；语音条同时送 ASR 转写。
 async fn extract_qq_attachments(
     http: &Client,
     cfg: &QqBotChannelConfig,

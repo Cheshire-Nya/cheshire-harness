@@ -82,7 +82,7 @@ pub struct LlmSection {
     pub max_tokens: u32,
     #[serde(default = "default_llm_timeout_secs")]
     pub timeout_secs: u64,
-    /// 发往原生视觉塔（如 Qwen4）前的图片最大边长
+    /// 发往原生视觉多模态模型前的图片最大边长
     #[serde(default = "default_vision_max_edge")]
     pub vision_max_edge: u32,
     #[serde(default = "default_vision_jpeg_quality")]
@@ -298,7 +298,7 @@ pub struct MultimodalSection {
     pub vl4b_url: Option<String>,
     #[serde(default = "default_vl4b_model")]
     pub vl4b_model: String,
-    /// ComfyUI / tiny_ai_api 生图端点
+    /// 可选 ComfyUI 或自定义生图 API 端点
     #[serde(default)]
     pub comfy_url: Option<String>,
 }
@@ -649,10 +649,10 @@ impl Default for WebSection {
     }
 }
 
-/// 算力感知动态限流配置（面向非主人生图等 SafeCompute 工具：重任务在跑时让路，全局空闲时放宽）
+/// 可选的算力感知动态限流配置（默认关闭；推荐仅在本地自部署 GPU 生图/推理服务时按需启用）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ComputeGuardConfig {
-    #[serde(default = "default_true")]
+    #[serde(default)]
     pub enabled: bool,
     /// 模型路由网关健康接口（如 http://127.0.0.1:8390/health，探测 inflight/queued/shed_active）
     #[serde(default)]
@@ -689,7 +689,7 @@ pub struct ComputeGuardConfig {
 impl Default for ComputeGuardConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             router_health_url: None,
             inference_metrics_url: None,
             gpu_busy_threshold_pct: default_gpu_busy_threshold(),

@@ -1,4 +1,4 @@
-//! 确定性排序的 ToolRegistry（保证发往 Radiance 的 tools JSON 顺序永不漂移）。
+//! 确定性排序的 ToolRegistry（保证发往上游推理后端的 tools JSON 顺序永不漂移）。
 
 use async_trait::async_trait;
 use cheshire_core::{

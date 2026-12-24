@@ -1,5 +1,5 @@
 //! Cheshire Channels：100% 兼容 OpenClaw 的 /a2a/v1 协议、原生 QQBot v2 WS/HTTP 通道、
-//! 内置实时 Web 调试控制台与 Cheshire Hub 遥测服务器。
+//! 内置实时 Web 调试控制台与外部监控面板遥测服务器。
 
 pub mod a2a;
 pub mod control_api;

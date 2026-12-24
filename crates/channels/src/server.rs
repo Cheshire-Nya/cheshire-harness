@@ -1,5 +1,5 @@
 //! 统一 axum HTTP 服务器：
-//! - `/health` & `/api/telemetry` & `/api/events` (SSE) — 供 Cheshire Hub 与调试台监控
+//! - `/health` & `/api/telemetry` & `/api/events` (SSE) — 供外部监控面板与调试台监控
 //! - `/api/chat` & `/api/sessions` (`GET/DELETE/compact`) & `/api/config/tunables` & `/api/jobs` & `/api/awareness`
 //! - `/.well-known/agent-card.json` & `/.well-known/agent.json` & `/a2a/v1` — 100% 兼容 OpenClaw A2A
 //! - `/webhooks/event` — 外部哨兵事件（ambient 静默环境感知 / active 立即唤醒）

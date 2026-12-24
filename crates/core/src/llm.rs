@@ -143,7 +143,7 @@ impl LlmClient {
         }
 
         if !tools.is_empty() {
-            // 工具按名称确定性排序，确保发往 Radiance 的 JSON 字节流稳定、不打碎 KV Cache
+            // 工具按名称确定性排序，确保发往上游推理后端的 JSON 字节流稳定、不打碎 KV Cache
             let mut sorted: Vec<&ToolDefinition> = tools.iter().collect();
             sorted.sort_by(|a, b| a.name.cmp(&b.name));
             let tool_json: Vec<Value> = sorted.into_iter().map(ToolDefinition::to_openai_json).collect();

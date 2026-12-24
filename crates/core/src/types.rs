@@ -16,7 +16,7 @@ pub enum Role {
     Tool,
 }
 
-/// OpenAI 兼容多模态内容片段（日常图片直通 Qwen4 视觉塔）
+/// OpenAI 兼容多模态内容片段（图片直通主模型原生视觉输入）
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum ContentPart {

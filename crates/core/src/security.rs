@@ -3,7 +3,7 @@
 //! 2. 三态策略引擎（Allow / Ask / Deny）+ Claude Code 风格 allow/ask/deny 规则覆写
 //! 3. 一次性当面审批闸门（ApprovalManager：严格绑定 session + tool + 参数哈希，私聊批准凭据读取不落库）
 //! 4. 污点追踪防间接提示词注入（Taint Escalation：读入外部网页/文档/群友内容后自动升级高风险动作至 Ask）
-//! 5. 跨主机算力感知动态限流（ComputeGuard：探测本机任务/GPU + 路由网关 + 大主机 Radiance，长任务忙时让路、闲时放宽）
+//! 5. 可选的算力感知动态限流（ComputeGuard，默认关闭：探测本机任务/GPU + 路由网关 + 推理指标）
 //! 6. 不可信外部内容隔离包裹 & 已知配置密钥自动脱敏
 
 use crate::config::{AgentConfig, ComputeGuardConfig, SecuritySection};
@@ -537,7 +537,6 @@ pub fn resolve_actor_role(
             | "console-user"
             | "cli"
             | "local-owner"
-            | "agent-eye"
     ) {
         return ActorRole::Owner;
     }
@@ -981,10 +980,6 @@ pub fn check_sensitive_path(path: &Path, sec: &SecuritySection) -> Result<(), St
         "/.ssh",
         "/.gnupg/",
         "/.gnupg",
-        "/.config/cheshire-searxng",
-        "/.config/agent-eye",
-        "/var/lib/agent-eye/token",
-        "/etc/cheshire-searxng",
         "/etc/shadow",
         "/etc/gshadow",
         "/etc/sudoers",
@@ -1055,14 +1050,11 @@ pub fn detect_shell_sensitive_target(command: &str, sec: &SecuritySection) -> Op
         ".ssh/",
         ".ssh ",
         ".gnupg",
-        "cheshire-searxng",
         "agent.toml",
         "config.toml",
         "openclaw.json",
         "deepseek_key.txt",
         "asr_token.txt",
-        "agent-eye/token",
-        "/var/lib/agent-eye/token",
         "/etc/shadow",
         "/etc/gshadow",
         "/etc/sudoers",
@@ -1380,7 +1372,7 @@ impl ComputeGuard {
         Arc::new(Self::default())
     }
 
-    /// 探测全局算力忙闲状态（本机任务/主人会话 + 本机 GPU + 路由网关 + 大主机推理引擎）
+    /// 探测全局算力忙闲状态（本机任务/主人会话 + 本机 GPU + 路由网关 + 推理引擎）
     pub async fn probe_load(
         &self,
         http: &Client,
@@ -1402,27 +1394,27 @@ impl ComputeGuard {
             };
         }
 
-        let (router_busy, radiance_busy, local_gpu) = tokio::join!(
+        let (router_busy, inference_busy, local_gpu) = tokio::join!(
             probe_router_busy(http, cg.router_health_url.as_deref()),
-            probe_radiance_busy(http, cg.inference_metrics_url.as_deref()),
+            probe_inference_busy(http, cg.inference_metrics_url.as_deref()),
             probe_local_gpu_util(),
         );
 
         if let Some(reason) = router_busy {
             return ComputeLoadLevel::HeavyBusy { reason };
         }
-        if let Some(reason) = radiance_busy {
+        if let Some(reason) = inference_busy {
             return ComputeLoadLevel::HeavyBusy { reason };
         }
         if let Some(util) = local_gpu {
             if util >= cg.gpu_busy_threshold_pct {
                 return ComputeLoadLevel::HeavyBusy {
-                    reason: format!("小主机 GPU 利用率 {util}% >= {}%", cg.gpu_busy_threshold_pct),
+                    reason: format!("本机 GPU 利用率 {util}% >= {}%", cg.gpu_busy_threshold_pct),
                 };
             }
             if util >= cg.gpu_moderate_threshold_pct {
                 return ComputeLoadLevel::Moderate {
-                    reason: format!("小主机 GPU 中度负载 ({util}%)"),
+                    reason: format!("本机 GPU 中度负载 ({util}%)"),
                 };
             }
         }
@@ -1534,7 +1526,7 @@ async fn probe_router_busy(http: &Client, url: Option<&str>) -> Option<String> {
     None
 }
 
-async fn probe_radiance_busy(http: &Client, url: Option<&str>) -> Option<String> {
+async fn probe_inference_busy(http: &Client, url: Option<&str>) -> Option<String> {
     let url = url?.trim();
     if url.is_empty() {
         return None;
@@ -1567,7 +1559,7 @@ async fn probe_radiance_busy(http: &Client, url: Option<&str>) -> Option<String>
     }
     if running >= 1.0 || waiting >= 1.0 {
         return Some(format!(
-            "大主机推理引擎正忙 (running={running:.0}, waiting={waiting:.0})"
+            "推理引擎正忙 (running={running:.0}, waiting={waiting:.0})"
         ));
     }
     None
@@ -1618,7 +1610,7 @@ mod tests {
         );
         assert!(
             check_sensitive_path(
-                Path::new("/home/user/.config/cheshire-searxng/token.txt"),
+                Path::new("/home/user/.openclaw/openclaw.json"),
                 &sec
             )
             .is_err()
@@ -1734,7 +1726,7 @@ mod tests {
             evaluate_tool_policy(
                 "read_file",
                 ToolRiskTier::ReadOnly,
-                &json!({"path": "/home/user/.config/cheshire-searxng/token.txt"}),
+                &json!({"path": "/home/user/.openclaw/openclaw.json"}),
                 "qqbot:c2c:OWNER_1",
                 ActorRole::Owner,
                 false,
@@ -1746,7 +1738,7 @@ mod tests {
             evaluate_tool_policy(
                 "read_file",
                 ToolRiskTier::ReadOnly,
-                &json!({"path": "/home/user/.config/cheshire-searxng/token.txt"}),
+                &json!({"path": "/home/user/.openclaw/openclaw.json"}),
                 "qqbot:group:FAM",
                 ActorRole::Owner,
                 false,
@@ -1758,11 +1750,42 @@ mod tests {
             evaluate_tool_policy(
                 "read_file",
                 ToolRiskTier::ReadOnly,
-                &json!({"path": "/home/user/.config/cheshire-searxng/token.txt"}),
+                &json!({"path": "/home/user/.openclaw/openclaw.json"}),
                 "qqbot:group:FAM",
                 ActorRole::TrustedUser,
                 false,
                 &cfg
+            ),
+            PolicyDecision::Deny { .. }
+        ));
+
+        // 自定义 extra_denied_paths 同样生效
+        let mut custom_cfg = cfg.clone();
+        custom_cfg
+            .security
+            .extra_denied_paths
+            .push("/home/user/.config/my-service".into());
+        assert!(matches!(
+            evaluate_tool_policy(
+                "read_file",
+                ToolRiskTier::ReadOnly,
+                &json!({"path": "/home/user/.config/my-service/token.txt"}),
+                "qqbot:c2c:OWNER_1",
+                ActorRole::Owner,
+                false,
+                &custom_cfg
+            ),
+            PolicyDecision::Ask { is_credential: true, .. }
+        ));
+        assert!(matches!(
+            evaluate_tool_policy(
+                "read_file",
+                ToolRiskTier::ReadOnly,
+                &json!({"path": "/home/user/.config/my-service/token.txt"}),
+                "qqbot:group:FAM",
+                ActorRole::Owner,
+                false,
+                &custom_cfg
             ),
             PolicyDecision::Deny { .. }
         ));

@@ -95,7 +95,7 @@ Cheshire Harness 通过 `ConfigStore::load_and_watch` 监听配置文件所在�
 | `breeze_url` / `breeze_api_key` | `None` / `""` | Breeze TTS OpenAI 兼容 `/v1/audio/speech` 端点与密钥 |
 | `breeze_voice` / `breeze_model` / `breeze_format` | `"default"` / `"breeze-tts"` / `"wav"` | TTS 默认音色、模型与格式 |
 | `asr_url` / `asr_api_key` / `asr_api_key_file` / `asr_model` | `None` / `""` / `None` / `"sensevoice"` | 语音条转写 ASR 端点与密钥（支持文件读取） |
-| `vl4b_url` / `vl4b_model` | `None` / `"vl4b"` | `vl4b_batch_vision` 批量识图工具专用端点 |
+| `vl4b_url` / `vl4b_model` | `None` / `"vl4b"` | 可选：`vl4b_batch_vision` 批量识图工具专用端点 |
 | `comfy_url` | `None` | ComfyUI / 生图 API 基址 |
 
 ## `[memory]` — 三段式记忆检索（FTS5 + 向量 RRF + Rerank）
@@ -177,7 +177,7 @@ Cheshire Harness 通过 `ConfigStore::load_and_watch` 监听配置文件所在�
 | `redact_known_secrets` | `true` | 自动脱敏工具输出与最终回复中意外出现的已知配置密钥 |
 | `allow_rules` / `ask_rules` / `deny_rules` | `[]` | 通配规则覆写（优先级 `deny > ask > allow`） |
 | `allowed_send_targets` / `target_aliases` | `[]` / `{}` | `send_message` 外发白名单与目标别名映射 |
-| `compute_guard.enabled` | `true` | 动态算力感知限流开关 |
+| `compute_guard.enabled` | `false` | 可选：本地自部署算力感知限流开关（云端 API 用户保持 `false` 即可） |
 | `compute_guard.router_health_url` / `inference_metrics_url` | `None` | 路由网关健康与推理引擎 Prometheus 探测地址 |
 | `compute_guard.gpu_busy_threshold_pct` / `gpu_moderate_threshold_pct` | `65` / `30` | 本机 GPU 忙碌/中度负载阈值（%） |
 | `compute_guard.trusted_idle_burst` / `trusted_idle_refill_secs` | `5` / `90` | 信任用户空闲态令牌桶容量与恢复秒数 |

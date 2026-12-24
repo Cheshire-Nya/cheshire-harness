@@ -1,4 +1,4 @@
-//! 实时运行态遥测与 SSE 事件广播（供内置 Web 调试台与 Cheshire Hub 消费）。
+//! 实时运行态遥测与 SSE 事件广播（供内置 Web 调试台与外部监控面板消费）。
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};

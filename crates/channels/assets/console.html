@@ -7,7 +7,7 @@
 <style>
 /* ============================================================================
    Cheshire Harness Control Plane · Fusion Liquid Prism Glass UI
-   Visual DNA aligned with Cheshire Hub (Resource Han Rounded CN + Raised Prism
+   Visual DNA: Fusion Glass (Resource Han Rounded CN + Raised Prism
    Glass + Luminous Crown Accent Bar + Recessed Segmented Metric Tiles)
    ============================================================================ */
 @font-face {
@@ -706,7 +706,7 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
           <div class="card-hd">
             <div>
               <h3 id="chatCurTitle">console:main</h3>
-              <span class="card-hd-sub" id="liveStatus">空闲 · 图片直通 Qwen4 视觉塔</span>
+              <span class="card-hd-sub" id="liveStatus">空闲 · 图片直通主模型原生视觉</span>
             </div>
             <div class="row">
               <div id="roleSimDd" class="g-dd" style="min-width:170px"></div>
@@ -1192,7 +1192,7 @@ let state = {
 
 const VIEW_META = {
   overview: ['总览与遥测', '512K KV-Cache · 实时遥测 · 跨主机算力调度'],
-  chat:     ['对话与会话', '多模态直通 Qwen4 · 实时思考流 · 角色身份模拟'],
+  chat:     ['对话与会话', '多模态原生视觉直通 · 实时思考流 · 角色身份模拟'],
   security: ['权限与审批', 'RBAC 三档分级 · 三档审批闸门 · 污点追踪 · 审计日志'],
   cron:     ['定时与心跳', '持久化提醒 · 静态 Cron · 静音心跳与凌晨做梦'],
   memory:   ['记忆与文档', 'SQLite 记忆清理 · 人格与日记在线热编辑'],
@@ -2349,7 +2349,7 @@ async function sendMessage() {
     appendBubble('assistant', `请求失败: ${e.message}`);
   } finally {
     btn.disabled = false;
-    document.getElementById('liveStatus').textContent = '空闲 · 图片直通 Qwen4 视觉塔';
+    document.getElementById('liveStatus').textContent = '空闲 · 图片直通主模型原生视觉';
     refreshAll();
   }
 }

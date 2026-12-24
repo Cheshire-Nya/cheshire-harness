@@ -1,5 +1,5 @@
 //! Per-Session Actor：串行锁、动态连发防抖合并、生成中优雅打断（CancellationToken）、
-//! 边生成边吐气泡（流式分段发送）、图片直通 Qwen4 视觉塔、语音条 ASR、
+//! 边生成边吐气泡（流式分段发送）、图片直通主模型原生视觉输入、语音条 ASR、
 //! 富媒体发图/表情包 + Breeze 情绪语音分流、以及空闲异步记账回调。
 
 use crate::coordinator::TurnCoordinator;
