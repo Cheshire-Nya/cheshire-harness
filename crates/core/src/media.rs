@@ -182,15 +182,26 @@ with tempfile.TemporaryDirectory() as td:
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
         .spawn()
         .ok()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(silk).await;
-    }
-    let out = tokio::time::timeout(Duration::from_secs(15), child.wait_with_output())
-        .await
-        .ok()?
-        .ok()?;
+    let stdin = child.stdin.take();
+    let input = silk.to_vec();
+    // 并发写 stdin 并抽干 stdout，避免长语音撑满管道缓冲区造成死锁
+    let out = tokio::time::timeout(Duration::from_secs(20), async move {
+        let write_fut = async move {
+            if let Some(mut s) = stdin {
+                let _ = s.write_all(&input).await;
+                let _ = s.shutdown().await;
+                drop(s);
+            }
+        };
+        let (_, wait_res) = tokio::join!(write_fut, child.wait_with_output());
+        wait_res
+    })
+    .await
+    .ok()?
+    .ok()?;
     if out.status.success() && out.stdout.len() > 44 {
         Some(out.stdout)
     } else {
@@ -218,15 +229,26 @@ async fn try_ffmpeg_to_wav(raw: &[u8]) -> Option<Vec<u8>> {
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
         .spawn()
         .ok()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(raw).await;
-    }
-    let out = tokio::time::timeout(Duration::from_secs(15), child.wait_with_output())
-        .await
-        .ok()?
-        .ok()?;
+    let stdin = child.stdin.take();
+    let input = raw.to_vec();
+    // 并发写 stdin 并抽干 stdout，避免长音频撑满管道缓冲区造成死锁
+    let out = tokio::time::timeout(Duration::from_secs(20), async move {
+        let write_fut = async move {
+            if let Some(mut s) = stdin {
+                let _ = s.write_all(&input).await;
+                let _ = s.shutdown().await;
+                drop(s);
+            }
+        };
+        let (_, wait_res) = tokio::join!(write_fut, child.wait_with_output());
+        wait_res
+    })
+    .await
+    .ok()?
+    .ok()?;
     if out.status.success() && out.stdout.len() > 44 {
         Some(out.stdout)
     } else {
@@ -283,4 +305,59 @@ pub async fn synthesize_breeze_tts(
     }
     let bytes = resp.bytes().await.context("读取语音字节失败")?.to_vec();
     Ok((bytes, mime))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn build_synthetic_pcm_wav(sample_rate: u32, duration_secs: u32) -> Vec<u8> {
+        let num_samples = sample_rate * duration_secs;
+        let data_len = num_samples * 2;
+        let mut wav = Vec::with_capacity(44 + data_len as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes());
+        wav.extend_from_slice(&sample_rate.to_le_bytes());
+        wav.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        for i in 0..num_samples {
+            let sample = ((i as f64 * 440.0 * std::f64::consts::TAU / sample_rate as f64).sin()
+                * 10_000.0) as i16;
+            wav.extend_from_slice(&sample.to_le_bytes());
+        }
+        wav
+    }
+
+    #[tokio::test]
+    async fn try_ffmpeg_to_wav_handles_large_audio_without_pipe_deadlock() {
+        let has_ffmpeg = std::process::Command::new("ffmpeg")
+            .arg("-version")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !has_ffmpeg {
+            return;
+        }
+        let wav = build_synthetic_pcm_wav(24_000, 5);
+        assert!(wav.len() > 200_000);
+        let out = tokio::time::timeout(Duration::from_secs(10), try_ffmpeg_to_wav(&wav))
+            .await
+            .expect("ffmpeg 转 WAV 不得触发管道死锁或超时")
+            .expect("ffmpeg 应成功输出 16kHz WAV");
+        assert!(out.starts_with(b"RIFF"));
+        assert!(
+            out.len() > 150_000,
+            "5s 16kHz PCM WAV 应大于 150KB，实际 {} 字节",
+            out.len()
+        );
+    }
 }

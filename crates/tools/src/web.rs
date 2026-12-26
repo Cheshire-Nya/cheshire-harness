@@ -524,7 +524,8 @@ async fn fetch_real_browser(
     cmd.args(base_args)
         .arg(url)
         .arg("--max-chars")
-        .arg(max_chars.to_string());
+        .arg(max_chars.to_string())
+        .kill_on_drop(true);
 
     // 海外站点传递 sing-box 代理，国内与内网站点直连以保速度和防地区风控
     if !is_private

@@ -302,9 +302,16 @@ impl OutboundSink for QqBotHandle {
         let files_endpoint = msg_endpoint.replacen("/messages", "/files", 1);
 
         // QQ 官方语音要求 SILK/AMR/OGG；若系统装有 ffmpeg 则自动转为低码率 OGG，否则直传
-        let upload_bytes = convert_wav_to_ogg_if_possible(&audio_bytes)
-            .await
-            .unwrap_or(audio_bytes);
+        let upload_bytes = match convert_wav_to_ogg_if_possible(&audio_bytes).await {
+            Some(ogg) => ogg,
+            None => {
+                warn!(
+                    bytes = audio_bytes.len(),
+                    "QQBot 语音转码 OGG 未成功或超时，回退直传原音频"
+                );
+                audio_bytes
+            }
+        };
 
         let upload_resp = self
             .http
@@ -460,20 +467,51 @@ fn resolve_qq_target(base: &str, session_id: &str, reply_meta: &Value) -> Result
 
 async fn convert_wav_to_ogg_if_possible(wav: &[u8]) -> Option<Vec<u8>> {
     use tokio::io::AsyncWriteExt;
+    if wav.starts_with(b"OggS")
+        || wav.starts_with(b"\x02#!SILK")
+        || wav.starts_with(b"#!SILK")
+        || wav.starts_with(b"#!AMR")
+    {
+        return Some(wav.to_vec());
+    }
     let mut child = tokio::process::Command::new("ffmpeg")
-        .args(["-hide_banner", "-loglevel", "error", "-i", "pipe:0", "-c:a", "libopus", "-b:a", "24k", "-f", "ogg", "pipe:1"])
+        .args([
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            "pipe:0",
+            "-c:a",
+            "libopus",
+            "-b:a",
+            "24k",
+            "-f",
+            "ogg",
+            "pipe:1",
+        ])
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
+        .kill_on_drop(true)
         .spawn()
         .ok()?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(wav).await;
-    }
-    let out = tokio::time::timeout(Duration::from_secs(15), child.wait_with_output())
-        .await
-        .ok()?
-        .ok()?;
+    let stdin = child.stdin.take();
+    let input = wav.to_vec();
+    // 并发写 stdin 并抽干 stdout，避免长音频撑满 64KB 管道缓冲区造成死锁
+    let out = tokio::time::timeout(Duration::from_secs(20), async move {
+        let write_fut = async move {
+            if let Some(mut s) = stdin {
+                let _ = s.write_all(&input).await;
+                let _ = s.shutdown().await;
+                drop(s);
+            }
+        };
+        let (_, wait_res) = tokio::join!(write_fut, child.wait_with_output());
+        wait_res
+    })
+    .await
+    .ok()?
+    .ok()?;
     if out.status.success() && !out.stdout.is_empty() {
         Some(out.stdout)
     } else {
@@ -1988,5 +2026,66 @@ mod tests {
             "AgentAlpha",
             &self_ids
         ));
+    }
+
+    fn build_synthetic_pcm_wav(sample_rate: u32, duration_secs: u32) -> Vec<u8> {
+        let num_samples = sample_rate * duration_secs;
+        let data_len = num_samples * 2;
+        let mut wav = Vec::with_capacity(44 + data_len as usize);
+        wav.extend_from_slice(b"RIFF");
+        wav.extend_from_slice(&(36 + data_len).to_le_bytes());
+        wav.extend_from_slice(b"WAVE");
+        wav.extend_from_slice(b"fmt ");
+        wav.extend_from_slice(&16u32.to_le_bytes());
+        wav.extend_from_slice(&1u16.to_le_bytes()); // PCM
+        wav.extend_from_slice(&1u16.to_le_bytes()); // mono
+        wav.extend_from_slice(&sample_rate.to_le_bytes());
+        wav.extend_from_slice(&(sample_rate * 2).to_le_bytes());
+        wav.extend_from_slice(&2u16.to_le_bytes());
+        wav.extend_from_slice(&16u16.to_le_bytes());
+        wav.extend_from_slice(b"data");
+        wav.extend_from_slice(&data_len.to_le_bytes());
+        // 使用 LCG 伪随机 + 扫频波形确保 24kbps Opus 输出稳定超过 64 KB
+        let mut lcg: u32 = 0x1234_5678;
+        for i in 0..num_samples {
+            lcg = lcg.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            let noise = ((lcg >> 16) as i32 - 32_768) / 2;
+            let tone = (((i as f64 * (220.0 + (i as f64 / sample_rate as f64) * 30.0))
+                * std::f64::consts::TAU
+                / sample_rate as f64)
+                .sin()
+                * 12_000.0) as i32;
+            let sample = (noise + tone).clamp(-32_767, 32_767) as i16;
+            wav.extend_from_slice(&sample.to_le_bytes());
+        }
+        wav
+    }
+
+    #[tokio::test]
+    async fn convert_wav_to_ogg_handles_large_audio_without_pipe_deadlock() {
+        let has_ffmpeg = std::process::Command::new("ffmpeg")
+            .arg("-version")
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+        if !has_ffmpeg {
+            return;
+        }
+        let wav = build_synthetic_pcm_wav(24_000, 30);
+        assert_eq!(wav.len(), 1_440_044);
+        let ogg = tokio::time::timeout(
+            Duration::from_secs(10),
+            convert_wav_to_ogg_if_possible(&wav),
+        )
+        .await
+        .expect("转码 30s WAV 不得触发管道死锁或超时")
+        .expect("ffmpeg 应成功输出 OGG");
+        assert!(ogg.starts_with(b"OggS"));
+        assert!(
+            ogg.len() > 65_536,
+            "30s 非静音 Opus OGG 输出应超过 64KB 管道缓冲区，实际 {} 字节",
+            ogg.len()
+        );
     }
 }

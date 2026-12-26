@@ -217,7 +217,8 @@ impl IdleConsolidator {
                 .current_dir(&cfg.agent.workspace)
                 .envs(&cfg.hooks.env)
                 .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null());
+                .stderr(std::process::Stdio::null())
+                .kill_on_drop(true);
             let _ = tokio::time::timeout(Duration::from_secs(10), cmd.status()).await;
         }
 

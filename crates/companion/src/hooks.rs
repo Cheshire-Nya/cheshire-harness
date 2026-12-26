@@ -133,18 +133,25 @@ async fn run_cmd(
     }
 
     let mut child = cmd.spawn().map_err(|e| format!("spawn `{prog}` 失败: {e}"))?;
-    if let Some(data) = stdin_data
-        && let Some(mut stdin) = child.stdin.take()
-    {
-        let _ = stdin.write_all(data.as_bytes()).await;
-        drop(stdin);
-    }
+    let stdin = child.stdin.take();
+    let input = stdin_data.map(|d| d.as_bytes().to_vec());
 
     let timeout = Duration::from_secs(cfg.hooks.timeout_secs.max(1));
-    let out = tokio::time::timeout(timeout, child.wait_with_output())
-        .await
-        .map_err(|_| format!("hook `{prog}` 超时 ({}s)", cfg.hooks.timeout_secs))?
-        .map_err(|e| format!("等待 `{prog}` 失败: {e}"))?;
+    // 并发写 stdin 并抽干 stdout/stderr，避免大体积 hook 负载阻塞管道或绕过超时
+    let out = tokio::time::timeout(timeout, async move {
+        let write_fut = async move {
+            if let (Some(data), Some(mut s)) = (input, stdin) {
+                let _ = s.write_all(&data).await;
+                let _ = s.shutdown().await;
+                drop(s);
+            }
+        };
+        let (_, wait_res) = tokio::join!(write_fut, child.wait_with_output());
+        wait_res
+    })
+    .await
+    .map_err(|_| format!("hook `{prog}` 超时 ({}s)", cfg.hooks.timeout_secs))?
+    .map_err(|e| format!("等待 `{prog}` 失败: {e}"))?;
 
     let code = out.status.code().unwrap_or(-1);
     let stdout = String::from_utf8_lossy(&out.stdout).to_string();
