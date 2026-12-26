@@ -505,6 +505,48 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
 .toast.show { opacity: 1; transform: translateY(0); pointer-events: auto; }
 .toast.ok { border-color: rgba(52,211,153,0.6); color: var(--ok); }
 .toast.bad { border-color: rgba(248,113,113,0.6); color: var(--bad); }
+
+/* Shared Browser Panel */
+.br-tabs { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.br-tab {
+  display: inline-flex; align-items: center; gap: 6px; max-width: 240px;
+  padding: 5px 10px 5px 12px; border-radius: 999px; font-size: 12px;
+  background: var(--surface-well); border: 1px solid var(--border); color: var(--ink-dim);
+  cursor: pointer; transition: all 160ms ease;
+}
+.br-tab:hover { border-color: var(--border-hot); color: var(--ink); }
+.br-tab.active {
+  color: var(--ink); font-weight: 600;
+  background: rgba(var(--accent-rgb), 0.18);
+  border-color: rgba(var(--accent-rgb), 0.48);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.22);
+}
+.br-tab-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-tab-close {
+  background: none; border: none; color: var(--ink-faint); cursor: pointer;
+  font-size: 13px; line-height: 1; padding: 0 2px; border-radius: 999px;
+}
+.br-tab-close:hover { color: var(--bad); background: rgba(248,113,113,0.16); }
+.br-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.br-url { flex: 1; min-width: 220px; }
+.br-stage {
+  display: flex; align-items: center; justify-content: center;
+  min-height: 440px; padding: 12px; border-radius: 16px;
+  background: rgba(2, 6, 23, 0.55); border: 1px solid var(--border);
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.36);
+  overflow: auto;
+}
+[data-mode="light"] .br-stage { background: rgba(15, 23, 42, 0.08); box-shadow: inset 0 2px 8px rgba(15, 23, 42, 0.10); }
+#brCanvas {
+  display: block; max-width: 100%; height: auto; border-radius: 10px;
+  background: #0f172a; box-shadow: 0 12px 34px rgba(0,0,0,0.42);
+  cursor: crosshair; outline: none;
+}
+#brCanvas:focus { box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.65), 0 12px 34px rgba(0,0,0,0.42); }
+.br-empty {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 10px; padding: 48px 20px; text-align: center; color: var(--ink-dim);
+}
 </style>
 </head>
 <body>
@@ -537,6 +579,9 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
       <button class="nav-btn" data-view="security" onclick="switchView('security')">
         <span class="nav-ico">❖</span><span>权限与审批</span>
         <span id="navAprBadge" class="nav-badge" style="display:none">0</span>
+      </button>
+      <button class="nav-btn" data-view="browser" onclick="switchView('browser')">
+        <span class="nav-ico">◰</span><span>共用浏览器</span>
       </button>
     </nav>
 
@@ -1040,6 +1085,73 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
       </div>
     </section>
 
+    <!-- ==================== 8. 共用浏览器视图 ==================== -->
+    <section id="view-browser" class="view">
+      <div id="brUnavailableCard" class="g-card" style="--card-accent:#f59e0b;--card-accent-2:#a78bfa;display:none">
+        <div class="top-accent"></div>
+        <div class="card-body br-empty">
+          <div style="font-size:16px;font-weight:700;color:var(--ink)" id="brUnavailTitle">共用浏览器未启用</div>
+          <div id="brUnavailDesc" style="font-size:12.5px;max-width:520px;line-height:1.7">请在「全量热配置」中的 [browser] 分区启用并填入本机或局域网 Chrome CDP 地址（例如 http://127.0.0.1:9222）。</div>
+          <div class="row">
+            <button class="g-btn sm primary" onclick="switchView('settings')">前往热配置开启</button>
+            <button class="g-btn sm" onclick="initBrowserView()">重新检测</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="brMainCard" class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#34d399;display:none">
+        <div class="top-accent"></div>
+        <div class="card-hd" style="flex-wrap:wrap;gap:8px">
+          <div class="row" style="gap:8px;flex-wrap:wrap">
+            <h3>实时共用浏览器</h3>
+            <span id="brConnPill" class="pill warn">未连接</span>
+            <span id="brVerPill" class="pill dim">--</span>
+          </div>
+          <div class="row">
+            <div id="brViewportDd" class="g-dd" style="min-width:142px"></div>
+            <button class="g-btn sm" onclick="brManualSnapshot()">手动抓帧</button>
+            <button class="g-btn sm" onclick="brReconnect()">重连</button>
+          </div>
+        </div>
+        <div class="card-body list-col" style="gap:10px">
+          <!-- 标签页条 -->
+          <div class="between" style="flex-wrap:wrap;gap:8px">
+            <div id="brTabsBar" class="br-tabs"></div>
+            <div class="row">
+              <button class="g-btn sm primary" onclick="brNewTab()">+ 新标签</button>
+              <button class="g-btn sm" onclick="brRefreshStatus(false)">刷新列表</button>
+            </div>
+          </div>
+
+          <!-- 导航工具栏 -->
+          <div class="br-toolbar">
+            <button class="g-btn sm" onclick="brSendNav('back')" title="后退">←</button>
+            <button class="g-btn sm" onclick="brSendNav('forward')" title="前进">→</button>
+            <button class="g-btn sm" onclick="brSendNav('reload')" title="刷新">↻</button>
+            <input id="brUrlInput" class="br-url" type="text" placeholder="输入网址后回车跳转（例如 https://www.bilibili.com）" onkeydown="if(event.key==='Enter'){event.preventDefault();brNavigate();}" />
+            <button class="g-btn sm primary" onclick="brNavigate()">前往</button>
+          </div>
+
+          <!-- 中文文本与快捷按键输入条 -->
+          <div class="row" style="flex-wrap:wrap">
+            <input id="brTextInput" type="text" style="flex:1;min-width:220px" placeholder="输入中文或粘贴文本后回车，直接写入页面聚焦输入框..." onkeydown="if(event.key==='Enter'){event.preventDefault();brSendText();}" />
+            <button class="g-btn sm primary" onclick="brSendText()">发送文本</button>
+            <button class="g-btn sm" onclick="brQuickKey('Enter','Enter',13)">⏎ 回车</button>
+            <button class="g-btn sm" onclick="brQuickKey('Backspace','Backspace',8)">⌫ 退格</button>
+            <button class="g-btn sm" onclick="brQuickKey('Tab','Tab',9)">↹ Tab</button>
+          </div>
+
+          <!-- 实时画布 -->
+          <div class="br-stage">
+            <canvas id="brCanvas" width="1280" height="800" tabindex="0"></canvas>
+          </div>
+          <div class="mono" style="color:var(--ink-faint);font-size:11px">
+            点击画面即可聚焦键盘操作 · 支持左/中/右键、拖拽框选、滚轮滚动与直接粘贴 · 切离本页面自动停止推流释放资源
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- ==================== 7. 全量热配置视图 ==================== -->
     <section id="view-settings" class="view">
       <div class="grid-2">
@@ -1154,6 +1266,33 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
             </div>
           </div>
         </div>
+
+        <!-- 共用浏览器（[browser]） -->
+        <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#34d399">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>共用浏览器（[browser]）</h3>
+            <button class="g-btn sm primary" onclick="saveBrowserCfg()">热保存</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-row">
+              <span class="lbl">启用控制台共用浏览器面板</span>
+              <label class="sw"><input id="brEnabled" type="checkbox" /><span class="sw-track"></span></label>
+            </div>
+            <div class="field">
+              <label>Chrome CDP HTTP 地址（仅允许回环或私网 IP）</label>
+              <input id="brCdpUrl" type="text" placeholder="http://127.0.0.1:9222" />
+            </div>
+            <div class="field-grid">
+              <div class="field"><label>JPEG 推流画质 (30-95)</label><input id="brQuality" type="number" min="30" max="95" /></div>
+              <div class="field"><label>默认视口宽度 (px)</label><input id="brWidth" type="number" min="320" max="2560" step="10" /></div>
+              <div class="field"><label>默认视口高度 (px)</label><input id="brHeight" type="number" min="320" max="1600" step="10" /></div>
+            </div>
+            <div class="mono" style="color:var(--ink-faint);font-size:11px">
+              通过原生 Rust WebSocket 桥接 Chrome DevTools Protocol Screencast，零额外进程，与 Agent 共享同一份登录态与标签页。
+            </div>
+          </div>
+        </div>
       </div>
     </section>
   </main>
@@ -1194,6 +1333,7 @@ const VIEW_META = {
   overview: ['总览与遥测', '512K KV-Cache · 实时遥测 · 跨主机算力调度'],
   chat:     ['对话与会话', '多模态原生视觉直通 · 实时思考流 · 角色身份模拟'],
   security: ['权限与审批', 'RBAC 三档分级 · 三档审批闸门 · 污点追踪 · 审计日志'],
+  browser:  ['共用浏览器', '实时 CDP Screencast 画面流 · 点击/滚轮/中文直输 · 共享登录态'],
   cron:     ['定时与心跳', '持久化提醒 · 静态 Cron · 静音心跳与凌晨做梦'],
   memory:   ['记忆与文档', 'SQLite 记忆清理 · 人格与日记在线热编辑'],
   tools:    ['工具与技能', '工具矩阵热启停 · SKILL.md 渐进加载索引'],
@@ -1313,7 +1453,9 @@ function initStaticDropdowns() {
 
 /* ==================== Navigation ==================== */
 function switchView(v) {
+  const prev = state.view;
   state.view = v;
+  if (prev === 'browser' && v !== 'browser') brDisconnect();
   document.querySelectorAll('.view').forEach(el => el.classList.remove('active'));
   document.getElementById(`view-${v}`)?.classList.add('active');
   document.querySelectorAll('.nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
@@ -1321,6 +1463,7 @@ function switchView(v) {
   document.getElementById('viewTitle').textContent = title;
   document.getElementById('viewSub').textContent = sub;
   if (v === 'security') { refreshSecurity(); probeCompute(); }
+  else if (v === 'browser') { initBrowserView(); }
   else if (v === 'cron') { refreshReminders(); refreshConfig(); }
   else if (v === 'memory') { refreshMemoryStats(); searchMemoryChunks(); refreshWorkspaceFiles(); }
   else if (v === 'tools') { refreshToolsAndSkills(); }
@@ -1568,6 +1711,14 @@ async function refreshConfig() {
     document.getElementById('chA2aTurns').value = a2a.max_auto_turns ?? 6;
     state.qqGroupsDraft = JSON.parse(JSON.stringify(qq.groups || {}));
     renderQqGroups();
+
+    // Shared Browser
+    const br = c.browser || {};
+    document.getElementById('brEnabled').checked = !!br.enabled;
+    document.getElementById('brCdpUrl').value = br.cdp_url || 'http://127.0.0.1:9222';
+    document.getElementById('brQuality').value = br.quality ?? 75;
+    document.getElementById('brWidth').value = br.viewport_width ?? 1280;
+    document.getElementById('brHeight').value = br.viewport_height ?? 800;
   } catch (e) { console.error(e); }
 }
 
@@ -1737,6 +1888,418 @@ function saveChannelsCfg() {
       }
     }
   }, '通道与群策略已热生效');
+}
+
+function saveBrowserCfg() {
+  patchConfig({
+    browser: {
+      enabled: document.getElementById('brEnabled').checked,
+      cdp_url: document.getElementById('brCdpUrl').value.trim() || 'http://127.0.0.1:9222',
+      quality: Number(document.getElementById('brQuality').value) || 75,
+      viewport_width: Number(document.getElementById('brWidth').value) || 1280,
+      viewport_height: Number(document.getElementById('brHeight').value) || 800,
+    }
+  }, '共用浏览器配置已热生效');
+}
+
+/* ==================== Shared Browser (CDP Screencast + Input) ==================== */
+const brState = {
+  tabs: [],
+  curTabId: '',
+  ws: null,
+  pollTimer: null,
+  mode: 'idle', // 'ws' | 'poll' | 'idle'
+  width: 1280,
+  height: 800,
+  quality: 75,
+  mobile: false,
+  preset: 'desktop',
+  lastMoveAt: 0,
+  bound: false,
+  frameBusy: false,
+};
+
+function brSetConn(text, cls) {
+  const el = document.getElementById('brConnPill');
+  if (!el) return;
+  el.textContent = text;
+  el.className = `pill ${cls}`;
+}
+
+function brMountViewportDd() {
+  mountDropdown('brViewportDd', [
+    { value: 'desktop', label: '桌面 1280×800' },
+    { value: 'wide',    label: '宽屏 1440×900' },
+    { value: 'mobile',  label: '手机 390×844' },
+  ], brState.preset, v => {
+    brState.preset = v;
+    if (v === 'wide') { brState.width = 1440; brState.height = 900; brState.mobile = false; }
+    else if (v === 'mobile') { brState.width = 390; brState.height = 844; brState.mobile = true; }
+    else { brState.width = 1280; brState.height = 800; brState.mobile = false; }
+    const cv = document.getElementById('brCanvas');
+    if (cv) { cv.width = brState.width; cv.height = brState.height; }
+    brSendCmd({ type: 'resize', width: brState.width, height: brState.height, mobile: brState.mobile });
+  });
+}
+
+async function initBrowserView() {
+  brMountViewportDd();
+  brBindCanvasEvents();
+  await brRefreshStatus(true);
+}
+
+async function brRefreshStatus(autoConnect) {
+  const unavail = document.getElementById('brUnavailableCard');
+  const main = document.getElementById('brMainCard');
+  try {
+    const d = await reqJson('/api/browser/status');
+    brState.quality = d.quality || 75;
+    if (!d.enabled) {
+      brDisconnect();
+      unavail.style.display = 'block';
+      main.style.display = 'none';
+      document.getElementById('brUnavailTitle').textContent = '共用浏览器未启用';
+      document.getElementById('brUnavailDesc').textContent = '请在「全量热配置」中的 [browser] 分区开启并填写 Chrome CDP HTTP 地址（例如 http://127.0.0.1:9222）。';
+      return;
+    }
+    if (!d.reachable) {
+      brDisconnect();
+      unavail.style.display = 'block';
+      main.style.display = 'none';
+      document.getElementById('brUnavailTitle').textContent = '暂时连接不上 Chrome CDP';
+      document.getElementById('brUnavailDesc').textContent = `目标地址：${d.cdp_url} · ${d.error || '请确认浏览器已带 --remote-debugging-port 启动'}`;
+      return;
+    }
+    unavail.style.display = 'none';
+    main.style.display = 'block';
+    document.getElementById('brVerPill').textContent = d.browser_version || 'CDP 已就绪';
+    brState.tabs = d.tabs || [];
+    if (!brState.curTabId || !brState.tabs.some(t => t.id === brState.curTabId)) {
+      brState.curTabId = brState.tabs[0]?.id || '';
+    }
+    brRenderTabs();
+    if (brState.curTabId) {
+      const cur = brState.tabs.find(t => t.id === brState.curTabId);
+      if (cur && document.activeElement !== document.getElementById('brUrlInput')) {
+        document.getElementById('brUrlInput').value = cur.url || '';
+      }
+      if (autoConnect) brConnectTab(brState.curTabId);
+    } else {
+      brSetConn('无标签页', 'warn');
+    }
+  } catch (e) {
+    toast(`读取浏览器状态失败: ${e.message}`, 'bad');
+  }
+}
+
+function brRenderTabs() {
+  const bar = document.getElementById('brTabsBar');
+  if (!bar) return;
+  bar.innerHTML = brState.tabs.map(t => `
+    <div class="br-tab ${t.id === brState.curTabId ? 'active' : ''}" title="${esc((t.title || '新标签页') + '\n' + (t.url || ''))}" onclick="brPickTab('${esc(t.id)}')">
+      <span class="br-tab-title">${esc(t.title || t.url || '新标签页')}</span>
+      <button type="button" class="br-tab-close" title="关闭标签页" onclick="event.stopPropagation();brCloseTab('${esc(t.id)}')">×</button>
+    </div>`).join('') || '<span class="mono" style="color:var(--ink-faint)">暂无打开的页面，点击右侧「+ 新标签」</span>';
+}
+
+async function brPickTab(id) {
+  brState.curTabId = id;
+  brRenderTabs();
+  const cur = brState.tabs.find(t => t.id === id);
+  if (cur) document.getElementById('brUrlInput').value = cur.url || '';
+  try { await reqJson(`/api/browser/tabs/${encodeURIComponent(id)}/activate`, { method: 'POST' }); } catch {}
+  brConnectTab(id);
+}
+
+async function brNewTab() {
+  const raw = document.getElementById('brUrlInput').value.trim();
+  const url = raw || 'about:blank';
+  try {
+    const d = await reqJson('/api/browser/tabs/new', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url })
+    });
+    const tab = d.tab;
+    if (tab?.id) brState.curTabId = tab.id;
+    await brRefreshStatus(true);
+    toast('已新建标签页');
+  } catch (e) { toast(`新建标签失败: ${e.message}`, 'bad'); }
+}
+
+async function brCloseTab(id) {
+  try {
+    await reqJson(`/api/browser/tabs/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    if (brState.curTabId === id) { brDisconnect(); brState.curTabId = ''; }
+    await brRefreshStatus(true);
+  } catch (e) { toast(`关闭标签失败: ${e.message}`, 'bad'); }
+}
+
+function brDisconnect() {
+  if (brState.ws) {
+    try { brState.ws.onclose = null; brState.ws.onerror = null; brState.ws.close(); } catch {}
+    brState.ws = null;
+  }
+  if (brState.pollTimer) { clearInterval(brState.pollTimer); brState.pollTimer = null; }
+  brState.mode = 'idle';
+  brSetConn('已断开', 'dim');
+}
+
+function brDrawBase64Frame(b64, w, h) {
+  const cv = document.getElementById('brCanvas');
+  if (!cv || !b64 || brState.frameBusy) return;
+  brState.frameBusy = true;
+  const img = new Image();
+  img.onload = () => {
+    const dw = img.naturalWidth || w || brState.width;
+    const dh = img.naturalHeight || h || brState.height;
+    if (cv.width !== dw || cv.height !== dh) { cv.width = dw; cv.height = dh; }
+    const ctx = cv.getContext('2d');
+    ctx.drawImage(img, 0, 0, dw, dh);
+    brState.frameBusy = false;
+  };
+  img.onerror = () => { brState.frameBusy = false; };
+  img.src = `data:image/jpeg;base64,${b64}`;
+}
+
+function brStartHttpPoll(tabId) {
+  if (brState.pollTimer) clearInterval(brState.pollTimer);
+  brState.mode = 'poll';
+  brSetConn('轮询降级', 'warn');
+  const pull = async () => {
+    if (state.view !== 'browser' || document.hidden || brState.curTabId !== tabId) return;
+    try {
+      const d = await reqJson(`/api/browser/tabs/${encodeURIComponent(tabId)}/screenshot?quality=${brState.quality}`);
+      if (d.data) brDrawBase64Frame(d.data, d.width, d.height);
+      if (d.url && document.activeElement !== document.getElementById('brUrlInput')) {
+        document.getElementById('brUrlInput').value = d.url;
+      }
+      const tab = brState.tabs.find(t => t.id === tabId);
+      if (tab) {
+        let dirty = false;
+        if (d.title && tab.title !== d.title) { tab.title = d.title; dirty = true; }
+        if (d.url && tab.url !== d.url) { tab.url = d.url; dirty = true; }
+        if (dirty) brRenderTabs();
+      }
+    } catch {}
+  };
+  pull();
+  brState.pollTimer = setInterval(pull, 1200);
+}
+
+function brConnectTab(tabId) {
+  brDisconnect();
+  if (!tabId) return;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const qs = new URLSearchParams({
+    tab_id: tabId,
+    width: String(brState.width),
+    height: String(brState.height),
+    quality: String(brState.quality),
+    mobile: brState.mobile ? 'true' : 'false',
+  });
+  const wsUrl = `${proto}//${location.host}${api('/ws/browser')}?${qs.toString()}`;
+  brSetConn('连接中…', 'warn');
+  let opened = false;
+  let ws;
+  try {
+    ws = new WebSocket(wsUrl);
+  } catch {
+    brStartHttpPoll(tabId);
+    return;
+  }
+  brState.ws = ws;
+  const fallbackTimer = setTimeout(() => {
+    if (!opened && brState.ws === ws && state.view === 'browser') {
+      try { ws.close(); } catch {}
+      brStartHttpPoll(tabId);
+    }
+  }, 4000);
+
+  ws.onopen = () => {
+    opened = true;
+    clearTimeout(fallbackTimer);
+    brState.mode = 'ws';
+    brSetConn('实时流', 'ok');
+  };
+  ws.onmessage = ev => {
+    try {
+      const m = JSON.parse(ev.data);
+      if (m.type === 'frame' && m.data) {
+        brDrawBase64Frame(m.data, m.width, m.height);
+      } else if (m.type === 'nav' && m.url) {
+        if (document.activeElement !== document.getElementById('brUrlInput')) {
+          document.getElementById('brUrlInput').value = m.url;
+        }
+        const tab = brState.tabs.find(t => t.id === tabId);
+        if (tab) { tab.url = m.url; brRenderTabs(); }
+      } else if (m.type === 'error' && m.error) {
+        brSetConn('流异常', 'bad');
+        toast(`浏览器流异常: ${m.error}`, 'bad');
+      }
+    } catch {}
+  };
+  ws.onerror = () => {
+    clearTimeout(fallbackTimer);
+    if (!opened && state.view === 'browser') brStartHttpPoll(tabId);
+  };
+  ws.onclose = () => {
+    clearTimeout(fallbackTimer);
+    if (brState.ws === ws) {
+      brState.ws = null;
+      if (state.view === 'browser' && brState.mode !== 'poll') {
+        brSetConn('已断开', 'dim');
+      }
+    }
+  };
+}
+
+function brReconnect() {
+  if (brState.curTabId) brConnectTab(brState.curTabId);
+  else brRefreshStatus(true);
+}
+
+async function brSendCmd(cmd) {
+  if (!brState.curTabId) return;
+  if (brState.mode === 'ws' && brState.ws && brState.ws.readyState === WebSocket.OPEN) {
+    brState.ws.send(JSON.stringify(cmd));
+    return;
+  }
+  try {
+    await reqJson(`/api/browser/tabs/${encodeURIComponent(brState.curTabId)}/action`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(cmd)
+    });
+    if (['navigate', 'reload', 'back', 'forward', 'resize', 'insert_text', 'key', 'mouse'].includes(cmd.type)) {
+      setTimeout(brManualSnapshot, 220);
+    }
+  } catch (e) { toast(`浏览器指令失败: ${e.message}`, 'bad'); }
+}
+
+function brNavigate() {
+  const url = document.getElementById('brUrlInput').value.trim();
+  if (!url) return;
+  brSendCmd({ type: 'navigate', url });
+}
+
+function brSendNav(kind) {
+  brSendCmd({ type: kind });
+}
+
+async function brManualSnapshot() {
+  if (!brState.curTabId) return;
+  if (brState.mode === 'ws' && brState.ws && brState.ws.readyState === WebSocket.OPEN) {
+    brState.ws.send(JSON.stringify({ type: 'snapshot' }));
+    return;
+  }
+  try {
+    const d = await reqJson(`/api/browser/tabs/${encodeURIComponent(brState.curTabId)}/screenshot?quality=${brState.quality}`);
+    if (d.data) brDrawBase64Frame(d.data, d.width, d.height);
+    if (d.url && document.activeElement !== document.getElementById('brUrlInput')) {
+      document.getElementById('brUrlInput').value = d.url;
+    }
+  } catch (e) { toast(`抓帧失败: ${e.message}`, 'bad'); }
+}
+
+function brSendText() {
+  const inp = document.getElementById('brTextInput');
+  const text = inp.value;
+  if (!text) return;
+  brSendCmd({ type: 'insert_text', text });
+  inp.value = '';
+}
+
+function brQuickKey(key, code, vk) {
+  brSendCmd({ type: 'key', action: 'down', key, code, windowsVirtualKeyCode: vk });
+  brSendCmd({ type: 'key', action: 'up', key, code, windowsVirtualKeyCode: vk });
+}
+
+function brCoords(e) {
+  const cv = document.getElementById('brCanvas');
+  const r = cv.getBoundingClientRect();
+  const x = Math.round(((e.clientX - r.left) / Math.max(1, r.width)) * brState.width);
+  const y = Math.round(((e.clientY - r.top) / Math.max(1, r.height)) * brState.height);
+  return { x: Math.max(0, Math.min(brState.width, x)), y: Math.max(0, Math.min(brState.height, y)) };
+}
+
+function brMods(e) {
+  return (e.altKey ? 1 : 0) | (e.ctrlKey ? 2 : 0) | (e.metaKey ? 4 : 0) | (e.shiftKey ? 8 : 0);
+}
+
+function brMouseButtonName(btn) {
+  return btn === 2 ? 'right' : (btn === 1 ? 'middle' : 'left');
+}
+
+function brBindCanvasEvents() {
+  if (brState.bound) return;
+  const cv = document.getElementById('brCanvas');
+  if (!cv) return;
+  brState.bound = true;
+
+  cv.addEventListener('contextmenu', e => e.preventDefault());
+  cv.addEventListener('mousedown', e => {
+    e.preventDefault();
+    cv.focus();
+    const { x, y } = brCoords(e);
+    brSendCmd({
+      type: 'mouse', action: 'down', x, y,
+      button: brMouseButtonName(e.button), buttons: e.buttons,
+      clickCount: Math.max(1, e.detail || 1), modifiers: brMods(e)
+    });
+  });
+  cv.addEventListener('mouseup', e => {
+    e.preventDefault();
+    const { x, y } = brCoords(e);
+    brSendCmd({
+      type: 'mouse', action: 'up', x, y,
+      button: brMouseButtonName(e.button), buttons: e.buttons,
+      clickCount: Math.max(1, e.detail || 1), modifiers: brMods(e)
+    });
+  });
+  cv.addEventListener('mousemove', e => {
+    const now = performance.now();
+    if (now - brState.lastMoveAt < 35) return;
+    brState.lastMoveAt = now;
+    const { x, y } = brCoords(e);
+    brSendCmd({
+      type: 'mouse', action: 'move', x, y,
+      button: 'none', buttons: e.buttons, clickCount: 0, modifiers: brMods(e)
+    });
+  });
+  cv.addEventListener('wheel', e => {
+    e.preventDefault();
+    const { x, y } = brCoords(e);
+    brSendCmd({
+      type: 'mouse', action: 'wheel', x, y,
+      deltaX: Math.round(e.deltaX), deltaY: Math.round(e.deltaY), modifiers: brMods(e)
+    });
+  }, { passive: false });
+  cv.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'v') return; // 交由 paste 事件走 insert_text
+    e.preventDefault();
+    const isChar = e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey;
+    brSendCmd({
+      type: 'key', action: 'down', key: e.key, code: e.code,
+      windowsVirtualKeyCode: e.keyCode || 0, modifiers: brMods(e),
+      text: isChar ? e.key : (e.key === 'Enter' ? '\r' : undefined),
+    });
+  });
+  cv.addEventListener('keyup', e => {
+    if (e.isComposing) return;
+    e.preventDefault();
+    brSendCmd({
+      type: 'key', action: 'up', key: e.key, code: e.code,
+      windowsVirtualKeyCode: e.keyCode || 0, modifiers: brMods(e),
+    });
+  });
+  cv.addEventListener('paste', e => {
+    const txt = (e.clipboardData || window.clipboardData)?.getData('text/plain');
+    if (txt) { e.preventDefault(); brSendCmd({ type: 'insert_text', text: txt }); }
+  });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && brState.ws) brDisconnect();
+    else if (!document.hidden && state.view === 'browser' && brState.curTabId && !brState.ws) brConnectTab(brState.curTabId);
+  });
 }
 
 /* ==================== Security, Approvals, Rules, Users & Audit ==================== */

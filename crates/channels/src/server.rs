@@ -5,6 +5,10 @@
 //! - `/webhooks/event` — 外部哨兵事件（ambient 静默环境感知 / active 立即唤醒）
 
 use crate::a2a::{A2aState, handle_a2a_rpc, handle_agent_card};
+use crate::browser_api::{
+    handle_browser_action, handle_browser_activate_tab, handle_browser_close_tab,
+    handle_browser_new_tab, handle_browser_screenshot, handle_browser_status, handle_browser_ws,
+};
 use crate::control_api::{
     handle_approve_ticket_v2, handle_browse_memories, handle_compute_probe, handle_create_reminder,
     handle_delete_memory_chunk, handle_get_full_config, handle_get_skill_content,
@@ -109,6 +113,13 @@ pub async fn serve_http(
         .route("/api/awareness", get(handle_get_awareness).delete(handle_clear_awareness))
         .route("/api/jobs", get(handle_list_jobs))
         .route("/api/chat", post(handle_console_chat))
+        .route("/api/browser/status", get(handle_browser_status))
+        .route("/api/browser/tabs/new", post(handle_browser_new_tab))
+        .route("/api/browser/tabs/{id}/activate", post(handle_browser_activate_tab))
+        .route("/api/browser/tabs/{id}", delete(handle_browser_close_tab))
+        .route("/api/browser/tabs/{id}/screenshot", get(handle_browser_screenshot))
+        .route("/api/browser/tabs/{id}/action", post(handle_browser_action))
+        .route("/ws/browser", get(handle_browser_ws))
         .route("/webhooks/event", post(handle_webhook_event))
         .route("/", get(handle_console_html))
         .route("/console", get(handle_console_html))

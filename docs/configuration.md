@@ -183,3 +183,15 @@ Cheshire Harness 通过 `ConfigStore::load_and_watch` 监听配置文件所在�
 | `compute_guard.trusted_idle_burst` / `trusted_idle_refill_secs` | `5` / `90` | 信任用户空闲态令牌桶容量与恢复秒数 |
 | `compute_guard.trusted_moderate_burst` / `trusted_moderate_refill_secs` | `2` / `180` | 信任用户中度负载态令牌桶容量与恢复秒数 |
 | `compute_guard.guest_idle_burst` / `guest_idle_refill_secs` | `2` / `300` | 普通群友空闲态令牌桶容量与恢复秒数 |
+
+## `[browser]` — 控制台共用浏览器（可选）
+
+启用后，`/console` 调试台新增「共用浏览器」面板，通过原生 Rust WebSocket 桥接 Chrome DevTools Protocol（Screencast 实时画面 + 鼠标/滚轮/键盘/中文文本输入），无需安装 noVNC 或额外桌面进程。
+
+| 字段 | 默认值 | 说明 |
+|---|---|---|
+| `enabled` | `false` | 是否启用控制台共用浏览器面板 |
+| `cdp_url` | `"http://127.0.0.1:9222"` | Chrome CDP HTTP 调试端点（仅允许回环或私网 IP，防 SSRF） |
+| `quality` | `75` | JPEG 推流画质（`30..=95`） |
+| `viewport_width` | `1280` | 默认桌面视口宽度（`320..=2560`） |
+| `viewport_height` | `800` | 默认桌面视口高度（`320..=1600`） |

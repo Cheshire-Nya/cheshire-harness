@@ -14,7 +14,7 @@ pub mod telemetry;
 pub mod types;
 
 pub use awareness::{AwarenessItem, AwarenessPool};
-pub use config::{AgentConfig, ComputeGuardConfig, ConfigStore, CronJobConfig, SecuritySection};
+pub use config::{AgentConfig, BrowserSection, ComputeGuardConfig, ConfigStore, CronJobConfig, SecuritySection};
 pub use embedding::{bytes_to_f32_vec, cosine_similarity, embed_texts, f32_slice_to_bytes, rrf_merge};
 pub use engine::{AgentEngine, ApprovedExecutionOutcome, EngineEvent, TurnContext, TurnResult};
 pub use kv_prompt::{CompiledPrompt, KvPromptCompiler, PromptStats, SkillSummary, WorkspaceSnapshot};

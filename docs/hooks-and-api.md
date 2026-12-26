@@ -154,3 +154,19 @@ Cheshire Harness 将所有情绪数值算法、惦记判定与作息状态机完
 
 * 鉴权：HTTP Header `Authorization: Bearer <token>`，采用 SHA-256 常量时间比对（匹配 `[channels.a2a.peers.<name>].token`）。
 * 保护：内置滑动窗口限流（`rate_limit_per_minute`）、`message_id` 去重以及防止双 Agent 无限互相回复的自动轮次预算（`max_auto_turns`）。
+
+---
+
+## 4. 共用浏览器桥接 API（`[browser]` 启用时可用）
+
+| 方法与路径 | 说明 |
+|---|---|
+| `GET /api/browser/status` | 探测 CDP 可达性、浏览器版本与 `page` 标签页列表 |
+| `POST /api/browser/tabs/new` | 新建标签页（Body `{ "url": "https://..." }`） |
+| `POST /api/browser/tabs/{id}/activate` | 激活指定标签页 |
+| `DELETE /api/browser/tabs/{id}` | 关闭指定标签页 |
+| `GET /api/browser/tabs/{id}/screenshot` | 抓单帧 JPEG Base64 与当前 URL/标题（支持 `?quality=75`） |
+| `POST /api/browser/tabs/{id}/action` | 一次性动作（`navigate` / `reload` / `back` / `forward` / `resize` / `mouse` / `key` / `insert_text`） |
+| `GET /ws/browser` | WebSocket 实时 Screencast + 双向交互桥接（Query `tab_id`、`width`、`height`、`quality`、`mobile`） |
+
+断开 `/ws/browser` 时服务端会自动向 Chrome 发送 `Page.stopScreencast` 与 `Emulation.clearDeviceMetricsOverride`，不占用后台资源且不干扰自动化脚本视口。

@@ -161,6 +161,14 @@ jina_reader_enabled = true
 timeout_secs = 20
 max_fetch_chars = 12000
 
+[browser]
+# 可选：在控制台 /console 中嵌入实时共用浏览器（基于 Chrome DevTools Protocol Screencast）
+enabled = false
+cdp_url = "http://127.0.0.1:9222"
+quality = 75
+viewport_width = 1280
+viewport_height = 800
+
 [security]
 enabled = true
 # 填写受信任主人的 sender_id（为空时不区分主客）

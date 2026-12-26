@@ -154,6 +154,7 @@ pub async fn handle_get_full_config(State(st): State<AppState>) -> impl IntoResp
             "timeout_secs": cfg.web.timeout_secs,
             "max_fetch_chars": cfg.web.max_fetch_chars,
         },
+        "browser": cfg.browser,
         "security": cfg.security,
         "cron": cfg.cron,
     }))
@@ -413,6 +414,26 @@ pub async fn handle_patch_full_config(
                 }
                 if let Some(v) = w.get("max_fetch_chars").and_then(Value::as_u64) {
                     cfg.web.max_fetch_chars = (v as usize).clamp(2000, 40_000);
+                }
+            }
+
+            if let Some(b) = patch.get("browser").and_then(Value::as_object) {
+                if let Some(v) = b.get("enabled").and_then(Value::as_bool) {
+                    cfg.browser.enabled = v;
+                }
+                if let Some(v) = b.get("cdp_url").and_then(Value::as_str)
+                    && crate::browser_api::validate_cdp_url(v).is_ok()
+                {
+                    cfg.browser.cdp_url = v.trim().trim_end_matches('/').to_string();
+                }
+                if let Some(v) = b.get("quality").and_then(Value::as_u64) {
+                    cfg.browser.quality = (v as u8).clamp(30, 95);
+                }
+                if let Some(v) = b.get("viewport_width").and_then(Value::as_u64) {
+                    cfg.browser.viewport_width = (v as u32).clamp(320, 2560);
+                }
+                if let Some(v) = b.get("viewport_height").and_then(Value::as_u64) {
+                    cfg.browser.viewport_height = (v as u32).clamp(320, 1600);
                 }
             }
 

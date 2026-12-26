@@ -32,6 +32,8 @@ pub struct AgentConfig {
     #[serde(default)]
     pub web: WebSection,
     #[serde(default)]
+    pub browser: BrowserSection,
+    #[serde(default)]
     pub security: SecuritySection,
     #[serde(default)]
     pub cron: Vec<CronJobConfig>,
@@ -649,6 +651,38 @@ impl Default for WebSection {
     }
 }
 
+/// 控制台内置共用浏览器（基于 Chrome DevTools Protocol 实时 Screencast 与交互桥接）
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BrowserSection {
+    /// 是否启用控制台「共用浏览器」面板（默认关闭，按需指向本机或内网 CDP 端口）
+    #[serde(default)]
+    pub enabled: bool,
+    /// Chrome CDP HTTP 调试端点（仅允许回环或私网地址，默认 http://127.0.0.1:9222）
+    #[serde(default = "default_browser_cdp_url")]
+    pub cdp_url: String,
+    /// JPEG Screencast 推流画质（30..=95，默认 75）
+    #[serde(default = "default_browser_quality")]
+    pub quality: u8,
+    /// 默认桌面视口宽度（320..=2560，默认 1280）
+    #[serde(default = "default_browser_viewport_width")]
+    pub viewport_width: u32,
+    /// 默认桌面视口高度（320..=1600，默认 800）
+    #[serde(default = "default_browser_viewport_height")]
+    pub viewport_height: u32,
+}
+
+impl Default for BrowserSection {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            cdp_url: default_browser_cdp_url(),
+            quality: default_browser_quality(),
+            viewport_width: default_browser_viewport_width(),
+            viewport_height: default_browser_viewport_height(),
+        }
+    }
+}
+
 /// 可选的算力感知动态限流配置（默认关闭；推荐仅在本地自部署 GPU 生图/推理服务时按需启用）
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ComputeGuardConfig {
@@ -1151,4 +1185,16 @@ fn default_max_fetch_chars() -> usize {
 }
 fn default_max_attachment_bytes() -> usize {
     50 * 1024 * 1024
+}
+fn default_browser_cdp_url() -> String {
+    "http://127.0.0.1:9222".to_string()
+}
+fn default_browser_quality() -> u8 {
+    75
+}
+fn default_browser_viewport_width() -> u32 {
+    1280
+}
+fn default_browser_viewport_height() -> u32 {
+    800
 }

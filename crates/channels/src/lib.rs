@@ -2,6 +2,7 @@
 //! 内置实时 Web 调试控制台与外部监控面板遥测服务器。
 
 pub mod a2a;
+pub mod browser_api;
 pub mod control_api;
 pub mod qqbot;
 pub mod server;
