@@ -354,7 +354,7 @@ impl ToolHandler for BreezeSpeakTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: "breeze_speak".into(),
-            description: "调用本地 Breeze TTS 生成情绪语音音频文件（支持传入情绪 instruct 自动路由音色）。".into(),
+            description: "调用本地 Breeze TTS 生成并仅保存情绪语音音频文件到工作区（不会自动发给用户）。当前会话发语音请直接在回复正文中输出 <voice instruct=\"语气\">台词</voice>，不要先调用本工具；若确需发送已生成文件，请使用 send_message(audio_path=...) 投递。".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -383,9 +383,10 @@ impl ToolHandler for BreezeSpeakTool {
                 let file = out_dir.join(format!("breeze-{}.{ext}", Uuid::new_v4()));
                 match fs::write(&file, &bytes) {
                     Ok(_) => ToolOutput::ok(format!(
-                        "语音已生成: {} ({} 字节, {mime})",
+                        "语音已生成: {} ({} 字节, {mime})。提示：本工具仅保存到本地，尚未发送给用户；当前会话请直接输出 <voice instruct=\"...\">台词</voice>，跨会话或投递此文件请调用 send_message(audio_path=\"{}\")，切勿输出 <span audio=...> 或 <audio> 原始标签。",
                         file.display(),
-                        bytes.len()
+                        bytes.len(),
+                        file.display()
                     )),
                     Err(e) => ToolOutput::err(format!("保存音频失败: {e}")),
                 }

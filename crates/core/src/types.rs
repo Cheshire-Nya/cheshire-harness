@@ -601,6 +601,7 @@ pub struct OutboundDispatchRequest {
     pub text: Option<String>,
     pub voice_text: Option<String>,
     pub voice_instruct: Option<String>,
+    pub audio_path: Option<String>,
     pub image_path: Option<String>,
     pub image_caption: Option<String>,
 }

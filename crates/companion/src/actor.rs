@@ -6,7 +6,8 @@ use crate::coordinator::TurnCoordinator;
 use crate::hooks::HookRunner;
 use crate::idle::IdleConsolidator;
 use crate::pacer::{
-    compute_bubble_delay_ms, is_standalone_silent_token, parse_reply_and_split_with_mode,
+    compute_bubble_delay_ms, is_standalone_silent_token, parse_reply_and_split,
+    parse_reply_and_split_with_mode,
 };
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
@@ -15,10 +16,10 @@ use cheshire_core::media::{
     fetch_and_prepare_image_url, prepare_image_for_vision, synthesize_breeze_tts, transcribe_audio,
 };
 use cheshire_core::{
-    AgentEngine, ApprovalManager, ChatMessage, ConfigStore, ContentPart, EngineEvent,
+    AgentConfig, AgentEngine, ApprovalManager, ChatMessage, ConfigStore, ContentPart, EngineEvent,
     InboundAttachment, InboundMessage, OutboundDispatchRequest, OutboundDispatcher,
-    OwnerApprovalReply, QuotedMessage, TurnContext, TurnResult, frame_untrusted,
-    resolve_actor_role,
+    OwnerApprovalReply, QuotedMessage, TurnContext, TurnResult, check_sensitive_path,
+    frame_untrusted, resolve_actor_role,
 };
 use cheshire_memory::WorkspaceLoader;
 use chrono::FixedOffset;
@@ -147,15 +148,73 @@ impl OutboundDispatcher for CompanionRuntime {
 
         let meta = json!({ "source": "send_message" });
         let mut sent_parts: Vec<&str> = Vec::new();
+        let http = self.engine.llm().http();
 
-        if let Some(text) = req.text.as_deref().filter(|s| !s.trim().is_empty()) {
-            sink.send_text(&req.target_session, text.trim(), &meta)
+        if let Some(raw_text) = req.text.as_deref().filter(|s| !s.trim().is_empty()) {
+            let parsed = parse_reply_and_split(raw_text, &cfg.companion);
+            if !parsed.is_silent && !parsed.bubbles.is_empty() {
+                let clean_text = parsed.bubbles.join("\n\n");
+                sink.send_text(&req.target_session, &clean_text, &meta)
+                    .await?;
+                sent_parts.push("文本");
+            }
+            for v in &parsed.voices {
+                let (bytes, mime) = synthesize_breeze_tts(
+                    http,
+                    &cfg.multimodal,
+                    v.text.trim(),
+                    v.instruct.as_deref(),
+                    None,
+                )
                 .await?;
-            sent_parts.push("文本");
+                sink.send_voice(&req.target_session, bytes, &mime, v.text.trim(), &meta)
+                    .await?;
+                if !sent_parts.contains(&"语音") {
+                    sent_parts.push("语音");
+                }
+            }
+            for apath in &parsed.audio_files {
+                let (bytes, mime) = load_local_audio_bytes(&cfg, apath)?;
+                sink.send_voice(&req.target_session, bytes, &mime, "", &meta)
+                    .await?;
+                if !sent_parts.contains(&"语音") {
+                    sent_parts.push("语音");
+                }
+            }
+            for img in &parsed.images {
+                let full = if Path::new(&img.path).is_absolute() {
+                    Path::new(&img.path).to_path_buf()
+                } else {
+                    cfg.agent.workspace.join(&img.path)
+                };
+                check_sensitive_path(&full, &cfg.security).map_err(|e| anyhow!(e))?;
+                let bytes = std::fs::read(&full)
+                    .map_err(|e| anyhow!("读取待发送图片失败 ({}): {e}", full.display()))?;
+                let mime = guess_image_mime(&img.path);
+                sink.send_image(
+                    &req.target_session,
+                    bytes,
+                    mime,
+                    img.caption.as_deref(),
+                    &meta,
+                )
+                .await?;
+                if !sent_parts.contains(&"图片") {
+                    sent_parts.push("图片");
+                }
+            }
+        }
+
+        if let Some(apath) = req.audio_path.as_deref().filter(|s| !s.trim().is_empty()) {
+            let (bytes, mime) = load_local_audio_bytes(&cfg, apath)?;
+            sink.send_voice(&req.target_session, bytes, &mime, "", &meta)
+                .await?;
+            if !sent_parts.contains(&"语音") {
+                sent_parts.push("语音");
+            }
         }
 
         if let Some(vtext) = req.voice_text.as_deref().filter(|s| !s.trim().is_empty()) {
-            let http = self.engine.llm().http();
             let (bytes, mime) = synthesize_breeze_tts(
                 http,
                 &cfg.multimodal,
@@ -166,7 +225,9 @@ impl OutboundDispatcher for CompanionRuntime {
             .await?;
             sink.send_voice(&req.target_session, bytes, &mime, vtext.trim(), &meta)
                 .await?;
-            sent_parts.push("语音");
+            if !sent_parts.contains(&"语音") {
+                sent_parts.push("语音");
+            }
         }
 
         if let Some(img_rel) = req.image_path.as_deref().filter(|s| !s.trim().is_empty()) {
@@ -175,6 +236,7 @@ impl OutboundDispatcher for CompanionRuntime {
             } else {
                 cfg.agent.workspace.join(img_rel)
             };
+            check_sensitive_path(&full, &cfg.security).map_err(|e| anyhow!(e))?;
             let bytes = std::fs::read(&full)
                 .map_err(|e| anyhow!("读取待发送图片失败 ({}): {e}", full.display()))?;
             let mime = guess_image_mime(img_rel);
@@ -186,7 +248,9 @@ impl OutboundDispatcher for CompanionRuntime {
                 &meta,
             )
             .await?;
-            sent_parts.push("图片");
+            if !sent_parts.contains(&"图片") {
+                sent_parts.push("图片");
+            }
         }
 
         if sent_parts.is_empty() {
@@ -698,7 +762,12 @@ async fn execute_merged_turn(
                         }
                         buf.push_str(&delta);
                         // 避开标签与代码块，只在干净的 `\n\n` 段落边界实时吐出气泡
-                        if buf.contains("```") || buf.contains("<voice") || buf.contains("<image") {
+                        if buf.contains("```")
+                            || buf.contains("<voice")
+                            || buf.contains("<image")
+                            || buf.contains("<audio")
+                            || buf.contains("<span audio")
+                        {
                             continue;
                         }
                         while let Some(pos) = buf.find("\n\n") {
@@ -813,6 +882,18 @@ async fn execute_merged_turn(
             }
             Err(err) => {
                 warn!("Breeze TTS 情绪语音合成失败（降级为文字）: {err:#}");
+            }
+        }
+    }
+
+    // 加载模型通过 <audio>/<span audio=...> 显式引用的本地音频文件
+    for apath in &parsed.audio_files {
+        match load_local_audio_bytes(&cfg, apath) {
+            Ok((bytes, mime)) => {
+                voice_audios.push((bytes, mime, String::new(), None));
+            }
+            Err(err) => {
+                warn!(path = %apath, "读取待发送本地音频失败: {err:#}");
             }
         }
     }
@@ -1112,6 +1193,39 @@ fn format_quoted_block(
     lines.push("[/引用历史消息]".to_string());
     lines.push("[对方针对上述引用回复的新消息]:".to_string());
     lines.join("\n")
+}
+
+fn load_local_audio_bytes(cfg: &AgentConfig, raw_path: &str) -> Result<(Vec<u8>, String)> {
+    let trimmed = raw_path.trim();
+    let full = if let Some(rest) = trimmed.strip_prefix("~/")
+        && let Ok(home) = std::env::var("HOME")
+    {
+        std::path::PathBuf::from(home).join(rest)
+    } else {
+        let p = Path::new(trimmed);
+        if p.is_absolute() {
+            p.to_path_buf()
+        } else {
+            cfg.agent.workspace.join(p)
+        }
+    };
+    check_sensitive_path(&full, &cfg.security).map_err(|e| anyhow!(e))?;
+    let bytes = std::fs::read(&full)
+        .map_err(|e| anyhow!("读取待发送音频失败 ({}): {e}", full.display()))?;
+    let mime = match full
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|s| s.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("ogg") | Some("opus") => "audio/ogg",
+        Some("mp3") => "audio/mpeg",
+        Some("silk") | Some("slk") => "audio/silk",
+        Some("amr") => "audio/amr",
+        _ => "audio/wav",
+    }
+    .to_string();
+    Ok((bytes, mime))
 }
 
 #[cfg(test)]

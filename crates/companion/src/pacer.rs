@@ -20,6 +20,7 @@ pub struct ImageSegment {
 pub struct ParsedReply {
     pub bubbles: Vec<String>,
     pub voices: Vec<VoiceSegment>,
+    pub audio_files: Vec<String>,
     pub images: Vec<ImageSegment>,
     /// 是否命中严格静默判定（用于跳过发送、心跳回滚历史与跳过记忆提炼）
     pub is_silent: bool,
@@ -157,7 +158,24 @@ fn image_pair_regex() -> &'static Regex {
     })
 }
 
-/// 解析 `<voice>` 与 `<image>` 富媒体标签，并将剩余文字按自然段落/短句切分为气泡。
+fn audio_attr_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r#"(?is)<(?:audio\s+(?:path|src)|span\s+audio)\s*=\s*["']([^"']+)["'](?:\s*/>|\s*>.*?</(?:audio|span)>)"#,
+        )
+        .expect("valid audio attr regex")
+    })
+}
+
+fn audio_pair_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r#"(?is)<audio>(.*?)</audio>"#).expect("valid audio pair regex")
+    })
+}
+
+/// 解析 `<voice>`、`<audio>` / `<span audio="...">` 与 `<image>` 富媒体标签，并将剩余文字按自然段落/短句切分为气泡。
 /// 若正文包含代码块（```），保留代码块完整不撕裂；采用严格零误杀规则判定静默令牌。
 pub fn parse_reply_and_split(raw: &str, cfg: &CompanionSection) -> ParsedReply {
     parse_reply_and_split_with_mode(raw, cfg, false)
@@ -170,6 +188,7 @@ pub fn parse_reply_and_split_with_mode(
     is_heartbeat: bool,
 ) -> ParsedReply {
     let mut voices = Vec::new();
+    let mut audio_files = Vec::new();
     let mut images = Vec::new();
 
     let after_voice = if cfg.tts_auto_tagged {
@@ -195,9 +214,34 @@ pub fn parse_reply_and_split_with_mode(
         raw.to_string()
     };
 
+    // 提取 <audio path/src="..."/> / <span audio="..."></span> 与 <audio>path</audio>，防止裸标签泄露给用户
+    let re_aud1 = audio_attr_regex();
+    for caps in re_aud1.captures_iter(&after_voice) {
+        let path = caps
+            .get(1)
+            .map(|m| m.as_str().trim().to_string())
+            .unwrap_or_default();
+        if !path.is_empty() {
+            audio_files.push(path);
+        }
+    }
+    let after_aud1 = re_aud1.replace_all(&after_voice, "").to_string();
+
+    let re_aud2 = audio_pair_regex();
+    for caps in re_aud2.captures_iter(&after_aud1) {
+        let path = caps
+            .get(1)
+            .map(|m| m.as_str().trim().to_string())
+            .unwrap_or_default();
+        if !path.is_empty() {
+            audio_files.push(path);
+        }
+    }
+    let after_aud = re_aud2.replace_all(&after_aud1, "").to_string();
+
     // 提取 <image path="..."/> 与 <image>path</image>
     let re_img = image_self_closing_regex();
-    for caps in re_img.captures_iter(&after_voice) {
+    for caps in re_img.captures_iter(&after_aud) {
         let path = caps
             .get(1)
             .map(|m| m.as_str().trim().to_string())
@@ -210,7 +254,7 @@ pub fn parse_reply_and_split_with_mode(
             images.push(ImageSegment { path, caption });
         }
     }
-    let after_img1 = re_img.replace_all(&after_voice, "").to_string();
+    let after_img1 = re_img.replace_all(&after_aud, "").to_string();
 
     let re_img2 = image_pair_regex();
     for caps in re_img2.captures_iter(&after_img1) {
@@ -228,6 +272,7 @@ pub fn parse_reply_and_split_with_mode(
         return ParsedReply {
             bubbles: Vec::new(),
             voices,
+            audio_files,
             images,
             is_silent: false,
         };
@@ -236,6 +281,7 @@ pub fn parse_reply_and_split_with_mode(
     let silent_reply = || ParsedReply {
         bubbles: Vec::new(),
         voices: Vec::new(),
+        audio_files: Vec::new(),
         images: Vec::new(),
         is_silent: true,
     };
@@ -286,6 +332,7 @@ pub fn parse_reply_and_split_with_mode(
         return ParsedReply {
             bubbles: vec![effective_text],
             voices,
+            audio_files,
             images,
             is_silent: false,
         };
@@ -328,6 +375,7 @@ pub fn parse_reply_and_split_with_mode(
     ParsedReply {
         bubbles,
         voices,
+        audio_files,
         images,
         is_silent: false,
     }
@@ -426,5 +474,25 @@ mod tests {
         let hb_speak = parse_reply_and_split_with_mode("突然想到你了，晚饭吃了吗？", &cfg, true);
         assert!(!hb_speak.is_silent);
         assert_eq!(hb_speak.bubbles, vec!["突然想到你了，晚饭吃了吗？"]);
+    }
+
+    #[test]
+    fn extracts_audio_and_span_audio_tags_without_leaking_html() {
+        let cfg = CompanionSection::default();
+
+        let only_span = parse_reply_and_split(r#"<span audio="outputs/tts/demo.wav"></span>"#, &cfg);
+        assert!(!only_span.is_silent);
+        assert!(only_span.bubbles.is_empty());
+        assert_eq!(only_span.audio_files, vec!["outputs/tts/demo.wav"]);
+
+        let mixed = parse_reply_and_split(
+            "晚安啦～\n\n<audio src=\"outputs/tts/a.wav\"/>\n<audio>outputs/tts/b.ogg</audio>\n<span audio='outputs/tts/c.mp3'>备注</span>",
+            &cfg,
+        );
+        assert_eq!(mixed.bubbles, vec!["晚安啦～"]);
+        assert_eq!(
+            mixed.audio_files,
+            vec!["outputs/tts/a.wav", "outputs/tts/c.mp3", "outputs/tts/b.ogg"]
+        );
     }
 }

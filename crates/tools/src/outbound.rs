@@ -28,7 +28,7 @@ impl ToolHandler for SendMessageTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: "send_message".into(),
-            description: "主动向指定授权会话（如主人私聊或指定群聊）发送文字、情绪语音或本地图片。支持别名（如 owner / group_main）或完整 session_id（如 qqbot:c2c:... / qqbot:group:...）。".into(),
+            description: "仅用于跨会话主动发送（如从后台任务/定时任务向主人私聊或授权群聊发文字、情绪语音、本地音频或图片）。当前会话回复请直接输出正文段落（空行分隔自动拆泡）与 <voice instruct=\"语气\">台词</voice>，不要循环调用本工具。".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
@@ -47,6 +47,10 @@ impl ToolHandler for SendMessageTool {
                     "voice_instruct": {
                         "type": "string",
                         "description": "可选：语音语气/情绪指令（配合 voice_text）"
+                    },
+                    "audio_path": {
+                        "type": "string",
+                        "description": "可选：直接发送本地已生成的音频文件（如 .wav/.ogg/.mp3/.silk，相对工作区或绝对路径）"
                     },
                     "image_path": {
                         "type": "string",
@@ -103,6 +107,12 @@ impl ToolHandler for SendMessageTool {
             .map(str::trim)
             .filter(|s| !s.is_empty())
             .map(ToString::to_string);
+        let audio_path = args
+            .get("audio_path")
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string);
         let image_path = args
             .get("image_path")
             .and_then(Value::as_str)
@@ -116,8 +126,8 @@ impl ToolHandler for SendMessageTool {
             .filter(|s| !s.is_empty())
             .map(ToString::to_string);
 
-        if text.is_none() && voice_text.is_none() && image_path.is_none() {
-            return ToolOutput::err("至少需要提供 text、voice_text 或 image_path 之一");
+        if text.is_none() && voice_text.is_none() && audio_path.is_none() && image_path.is_none() {
+            return ToolOutput::err("至少需要提供 text、voice_text、audio_path 或 image_path 之一");
         }
 
         let req = OutboundDispatchRequest {
@@ -125,6 +135,7 @@ impl ToolHandler for SendMessageTool {
             text,
             voice_text,
             voice_instruct,
+            audio_path,
             image_path,
             image_caption,
         };
