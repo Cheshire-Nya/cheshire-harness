@@ -459,68 +459,157 @@ impl ToolHandler for ExecShellTool {
             .unwrap_or(cfg.tools.shell_timeout_secs)
             .clamp(1, 300);
         let max_bytes = cfg.tools.shell_max_output_bytes;
+        run_shell_command(
+            command,
+            &cfg.agent.workspace,
+            &cfg.hooks.env,
+            timeout_secs,
+            max_bytes,
+        )
+        .await
+    }
+}
 
-        let mut cmd = Command::new("bash");
-        cmd.arg("-lc")
-            .arg(command)
-            .current_dir(&cfg.agent.workspace)
-            .envs(&cfg.hooks.env)
-            .stdout(std::process::Stdio::piped())
-            .stderr(std::process::Stdio::piped())
-            .kill_on_drop(true);
-        #[cfg(unix)]
-        {
-            // 独立进程组，超时时可干净清理整个子进程树防止孤儿进程
-            cmd.process_group(0);
+async fn run_shell_command(
+    command: &str,
+    workspace: &Path,
+    envs: &std::collections::BTreeMap<String, String>,
+    timeout_secs: u64,
+    max_bytes: usize,
+) -> ToolOutput {
+    let mut cmd = Command::new("bash");
+    cmd.arg("-lc")
+        .arg(command)
+        .current_dir(workspace)
+        .envs(envs)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .kill_on_drop(true);
+    #[cfg(unix)]
+    {
+        // 独立进程组，超时时可干净清理整个子进程树防止孤儿进程
+        cmd.process_group(0);
+    }
+
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => return ToolOutput::err(format!("启动 Shell 失败: {e}")),
+    };
+    let pid = child.id();
+    let cap = max_bytes.saturating_add(4096);
+    let out_buf = Arc::new(tokio::sync::Mutex::new(Vec::<u8>::new()));
+    let err_buf = Arc::new(tokio::sync::Mutex::new(Vec::<u8>::new()));
+    let mut out_task = child
+        .stdout
+        .take()
+        .map(|r| spawn_bounded_reader(r, Arc::clone(&out_buf), cap));
+    let mut err_task = child
+        .stderr
+        .take()
+        .map(|r| spawn_bounded_reader(r, Arc::clone(&err_buf), cap));
+
+    // 仅等待主 bash 进程退出；避免后台子进程继承 stdout/stderr 写端导致死等到超时并误杀进程组
+    match tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait()).await {
+        Ok(Ok(status)) => {
+            let drain = async {
+                if let Some(t) = out_task.as_mut() {
+                    let _ = t.await;
+                }
+                if let Some(t) = err_task.as_mut() {
+                    let _ = t.await;
+                }
+            };
+            if tokio::time::timeout(Duration::from_millis(250), drain)
+                .await
+                .is_err()
+            {
+                if let Some(t) = out_task.take() {
+                    t.abort();
+                }
+                if let Some(t) = err_task.take() {
+                    t.abort();
+                }
+            }
+            let stdout_bytes = out_buf.lock().await.clone();
+            let stderr_bytes = err_buf.lock().await.clone();
+            let code = status.code().unwrap_or(-1);
+            let mut text = String::new();
+            let stdout = String::from_utf8_lossy(&stdout_bytes);
+            let stderr = String::from_utf8_lossy(&stderr_bytes);
+            if !stdout.is_empty() {
+                text.push_str(&stdout);
+            }
+            if !stderr.is_empty() {
+                if !text.is_empty() {
+                    text.push_str("\n[stderr]\n");
+                }
+                text.push_str(&stderr);
+            }
+            if text.len() > max_bytes {
+                let cut = text.floor_char_boundary(max_bytes);
+                text.truncate(cut);
+                text.push_str("\n[... 输出超出上限已截断 ...]");
+            }
+            let result = format!("exit_code={code}\n{text}");
+            if code == 0 {
+                ToolOutput::ok(result)
+            } else {
+                ToolOutput::err(result)
+            }
         }
-
-        let child = match cmd.spawn() {
-            Ok(c) => c,
-            Err(e) => return ToolOutput::err(format!("启动 Shell 失败: {e}")),
-        };
-        let pid = child.id();
-
-        match tokio::time::timeout(Duration::from_secs(timeout_secs), child.wait_with_output()).await
-        {
-            Ok(Ok(out)) => {
-                let code = out.status.code().unwrap_or(-1);
-                let mut text = String::new();
-                let stdout = String::from_utf8_lossy(&out.stdout);
-                let stderr = String::from_utf8_lossy(&out.stderr);
-                if !stdout.is_empty() {
-                    text.push_str(&stdout);
-                }
-                if !stderr.is_empty() {
-                    if !text.is_empty() {
-                        text.push_str("\n[stderr]\n");
-                    }
-                    text.push_str(&stderr);
-                }
-                if text.len() > max_bytes {
-                    let cut = text.floor_char_boundary(max_bytes);
-                    text.truncate(cut);
-                    text.push_str("\n[... 输出超出上限已截断 ...]");
-                }
-                let result = format!("exit_code={code}\n{text}");
-                if code == 0 {
-                    ToolOutput::ok(result)
-                } else {
-                    ToolOutput::err(result)
-                }
+        Ok(Err(e)) => {
+            if let Some(t) = out_task.take() {
+                t.abort();
             }
-            Ok(Err(e)) => ToolOutput::err(format!("等待命令结束失败: {e}")),
-            Err(_) => {
-                #[cfg(unix)]
-                if let Some(p) = pid {
-                    let _ = Command::new("kill")
-                        .args(["-9", &format!("-{p}")])
-                        .status()
-                        .await;
-                }
-                ToolOutput::err(format!("命令执行超过 {timeout_secs}s 已强制终止进程组"))
+            if let Some(t) = err_task.take() {
+                t.abort();
             }
+            ToolOutput::err(format!("等待命令结束失败: {e}"))
+        }
+        Err(_) => {
+            if let Some(t) = out_task.take() {
+                t.abort();
+            }
+            if let Some(t) = err_task.take() {
+                t.abort();
+            }
+            #[cfg(unix)]
+            if let Some(p) = pid {
+                let _ = Command::new("kill")
+                    .args(["-9", &format!("-{p}")])
+                    .status()
+                    .await;
+            }
+            ToolOutput::err(format!("命令执行超过 {timeout_secs}s 已强制终止进程组"))
         }
     }
+}
+
+fn spawn_bounded_reader<R>(
+    mut reader: R,
+    buf: Arc<tokio::sync::Mutex<Vec<u8>>>,
+    cap: usize,
+) -> tokio::task::JoinHandle<()>
+where
+    R: tokio::io::AsyncRead + Unpin + Send + 'static,
+{
+    tokio::spawn(async move {
+        use tokio::io::AsyncReadExt;
+        let mut chunk = [0u8; 4096];
+        loop {
+            match reader.read(&mut chunk).await {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    let mut guard = buf.lock().await;
+                    if guard.len() < cap {
+                        let remain = cap - guard.len();
+                        let take = n.min(remain);
+                        guard.extend_from_slice(&chunk[..take]);
+                    }
+                }
+            }
+        }
+    })
 }
 
 // ---------------- load_skill ----------------
@@ -787,5 +876,32 @@ impl ToolHandler for A2aSendTool {
             }
             Err(e) => ToolOutput::err(format!("连接 A2A peer `{peer_name}` 失败: {e}")),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn exec_shell_returns_promptly_when_background_child_inherits_pipe() {
+        let envs = std::collections::BTreeMap::new();
+        let t0 = std::time::Instant::now();
+        let out = run_shell_command(
+            "true && sleep 3 & echo launched",
+            &std::env::temp_dir(),
+            &envs,
+            2,
+            32_768,
+        )
+        .await;
+        let elapsed = t0.elapsed();
+        assert!(!out.is_error, "应正常返回而非超时报错: {}", out.content);
+        assert!(out.content.contains("launched"), "应保留标准输出: {}", out.content);
+        assert!(
+            elapsed < Duration::from_millis(1500),
+            "后台子进程继承管道写端时不应阻塞至超时，实际耗时 {elapsed:?}"
+        );
     }
 }
