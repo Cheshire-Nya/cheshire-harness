@@ -1,6 +1,6 @@
 # Cheshire Harness
 
-轻量、高性能、**原生兼容 OpenClaw 无缝迁移**的 Rust 陪伴型 Agent Harness（当前版本：**`v0.5.3`**）。
+轻量、高性能、**原生兼容 OpenClaw 无缝迁移**的 Rust 陪伴型 Agent Harness（当前版本：**`v0.5.6`**）。
 
 支持任意 OpenAI 兼容端点——无论是云端 API（OpenAI / DeepSeek / Claude / Gemini / 通义千问等），还是自部署本地推理服务，单二进制开箱即用。
 
@@ -22,7 +22,7 @@
   - `Segment 3`（动态尾部）：精确时间、外置状态机 Hook 快照、主动记忆召回与环境感知条目，永不污染前缀缓存。
 - **陪伴交互调度引擎**：Per-Session Actor 串行锁、连发防抖合并、未触发外部副作用前优雅打断（`CancellationToken`）、严格零误杀静默令牌判定（`[SILENT]` / `NO_REPLY` / `HEARTBEAT_OK`）、`stream_bubbles` 流式防抢发守卫、静默心跳无损回滚与自然短气泡节拍发送。
 - **外置状态机 Hook 宿主（零编译热改）**：通过 5 个轻量脚本钩子驱动自定义情绪状态机、作息与惦记判定；唤醒脚本返回非 `0` 时 **0 LLM 调用、0 Token 消耗**。
-- **纵深安全与内置 Web 管控台**：三档 RBAC（`Owner` / `TrustedUser` / `Guest`）、三态策略（`Allow` / `Ask` / `Deny`）、通配规则覆写、污点追踪防提示词注入、`.cheshire-harness/` 精细化 Shell 检测、防绕过熔断拆分、一次性当面审批单（`Once` / `Session` / `Always`）及可视化配置热重载面板。
+- **纵深安全与内置 Web 管控台（v0.5.6）**：三档 RBAC（`Owner` / `TrustedUser` / `Guest`）、三态策略（`Allow` / `Ask` / `Deny`）、通配规则覆写、污点追踪防提示词注入、`.cheshire-harness/` 精细化 Shell 检测、防绕过熔断拆分、一次性当面审批单（`Once` / `Session` / `Always`）；内置 Fusion Liquid Glass 全量可视化管控台，覆盖全部 14 个 TOML 配置分区（凭据写保护脱敏、子标签与关键词搜索、`热生效`/`需重启` 标注）、系统诊断 Doctor、脱敏原始 TOML 审阅与磁盘重载、静态 Cron 编辑与立即试跑、实时 SSE 事件时间线与可选 CDP 共用浏览器。
 - **开箱即用通道与工具**：原生 Tencent QQBot API v2（内置心跳看门狗、`RESUME` 续传与引用消息 `REFIDX` 三级反查隔离）、24 个内置工具（文件、Shell、记忆、提醒、文档解析、联网搜索/抓取等）及标准 `stdio`/`http` MCP Client。
 
 ## 可选扩展（按需启用）

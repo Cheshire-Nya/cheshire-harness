@@ -882,7 +882,7 @@ impl AgentConfig {
         Ok(cfg)
     }
 
-    fn expand_paths(&mut self) {
+    pub fn expand_paths(&mut self) {
         self.agent.workspace = expand_tilde(&self.agent.workspace);
         self.agent.data_dir = expand_tilde(&self.agent.data_dir);
         for d in &mut self.tools.extra_skill_dirs {
@@ -1001,6 +1001,14 @@ impl ConfigStore {
         &self.path
     }
 
+    /// 手动从磁盘重新读取配置文件并替换内存快照
+    pub async fn reload_from_disk(&self) -> Result<AgentConfig> {
+        let fresh = AgentConfig::load_from_file(&self.path)?;
+        *self.inner.write().await = fresh.clone();
+        info!("配置文件已从磁盘手动重载生效");
+        Ok(fresh)
+    }
+
     /// 运行期在线修改配置并原子写回磁盘（供 Web 调试台实时热调参数）
     pub async fn update_and_persist<F>(&self, mutate: F) -> Result<AgentConfig>
     where
@@ -1009,6 +1017,7 @@ impl ConfigStore {
         let updated = {
             let mut g = self.inner.write().await;
             mutate(&mut g);
+            g.expand_paths();
             g.clone()
         };
         let toml_str = toml::to_string_pretty(&updated).context("序列化配置失败")?;

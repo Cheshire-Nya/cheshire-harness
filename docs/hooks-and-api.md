@@ -89,7 +89,8 @@ Cheshire Harness 将所有情绪数值算法、惦记判定与作息状态机完
 | `GET /api/reminders` | 列出持久化定时提醒（支持 `?include_done=true`） |
 | `POST /api/reminders` | 新建持久化定时提醒 |
 | `DELETE /api/reminders/{id}` | 取消指定提醒 |
-| `POST /api/cron` | 可视化增删/启停 `[[cron]]` 配置任务并持久化 |
+| `POST /api/cron` | 可视化增删/启停 `[[cron]]` 配置任务并持久化（编辑改名时可携带 `original_name` 避免重复） |
+| `POST /api/cron/run` | 手动立即试跑指定静态 `[[cron]]` 任务（请求体 `{"name":"..."}`，非静默任务复用出站目标白名单校验） |
 
 ### 2.4 审批与安全管控
 
@@ -109,9 +110,12 @@ Cheshire Harness 将所有情绪数值算法、惦记判定与作息状态机完
 
 | 方法与路径 | 说明 |
 |---|---|
-| `GET /api/config` | 读取全量脱敏配置（密钥字段仅返回 `has_*` 布尔值） |
-| `POST /api/config` | 分区在线热更新配置并原子写回 `agent.toml` |
+| `GET /api/config` | 读取全部 14 个分区的脱敏配置（密钥字段仅返回 `has_*` 布尔值，MCP `env`/`headers` 敏感值打码为 `<REDACTED>`） |
+| `POST /api/config` | 分区在线热更新全部 14 个配置分区并原子写回 `agent.toml`（凭据写保护；返回 `restart_required` 与 `restart_fields`） |
+| `GET /api/config/toml` | 导出脱敏后的当前运行时 TOML 全文（所有密钥均以 `<REDACTED>` 占位） |
+| `POST /api/config/reload` | 手动从磁盘重载配置文件并替换内存快照 |
 | `GET /api/config/tunables` / `POST /api/config/tunables` | 读取/快速热调防抖、流式气泡、空闲提炼与重排阈值 |
+| `GET /api/diagnostics` | 系统诊断 Doctor：并发探测主/备 LLM、Rerank、Embedding、TTS、ASR、VL4B、ComfyUI、SearXNG、CDP 浏览器、QQBot、MCP、Workspace、SQLite 与配置文件健康状态 |
 | `GET /api/tools` / `POST /api/tools/toggle` | 列出全部已注册工具（含被禁用项）与一键启停（修改 `tools.deny`） |
 | `GET /api/skills` / `GET /api/skills/{name}` | 浏览已发现技能索引及完整 `SKILL.md` |
 | `GET /api/memory/stats` | SQLite 记忆条数、向量覆盖进度、FTS5 与引用索引统计 |

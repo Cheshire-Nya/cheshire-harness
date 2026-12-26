@@ -11,12 +11,12 @@ use crate::browser_api::{
 };
 use crate::control_api::{
     handle_approve_ticket_v2, handle_browse_memories, handle_compute_probe, handle_create_reminder,
-    handle_delete_memory_chunk, handle_get_full_config, handle_get_skill_content,
-    handle_list_approvals_v2, handle_list_skills, handle_list_tools, handle_list_workspace_files,
-    handle_manage_security_users, handle_memory_stats, handle_mutate_cron,
-    handle_patch_full_config, handle_patch_security_rules, handle_read_workspace_file,
-    handle_revoke_session_grant, handle_sync_memory, handle_toggle_tool,
-    handle_write_workspace_file,
+    handle_delete_memory_chunk, handle_diagnostics, handle_get_config_toml, handle_get_full_config,
+    handle_get_skill_content, handle_list_approvals_v2, handle_list_skills, handle_list_tools,
+    handle_list_workspace_files, handle_manage_security_users, handle_memory_stats,
+    handle_mutate_cron, handle_patch_full_config, handle_patch_security_rules,
+    handle_read_workspace_file, handle_reload_config, handle_revoke_session_grant,
+    handle_run_cron_now, handle_sync_memory, handle_toggle_tool, handle_write_workspace_file,
 };
 use crate::web_console::CONSOLE_HTML;
 use anyhow::Result;
@@ -89,6 +89,7 @@ pub async fn serve_http(
         .route("/api/reminders", get(handle_list_reminders).post(handle_create_reminder))
         .route("/api/reminders/{id}", delete(handle_cancel_reminder))
         .route("/api/cron", post(handle_mutate_cron))
+        .route("/api/cron/run", post(handle_run_cron_now))
         .route("/api/approvals", get(handle_list_approvals_v2))
         .route("/api/approvals/{id}/approve", post(handle_approve_ticket_v2))
         .route("/api/approvals/{id}/reject", post(handle_reject_ticket))
@@ -98,7 +99,10 @@ pub async fn serve_http(
         .route("/api/security/rules", post(handle_patch_security_rules))
         .route("/api/security/compute", get(handle_compute_probe))
         .route("/api/config", get(handle_get_full_config).post(handle_patch_full_config))
+        .route("/api/config/toml", get(handle_get_config_toml))
+        .route("/api/config/reload", post(handle_reload_config))
         .route("/api/config/tunables", get(handle_get_tunables).post(handle_set_tunables))
+        .route("/api/diagnostics", get(handle_diagnostics))
         .route("/api/tools", get(handle_list_tools))
         .route("/api/tools/toggle", post(handle_toggle_tool))
         .route("/api/skills", get(handle_list_skills))

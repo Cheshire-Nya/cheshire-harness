@@ -1292,11 +1292,33 @@ pub fn collect_known_secrets(cfg: &AgentConfig) -> Vec<String> {
     }
     push(&cfg.multimodal.breeze_api_key);
     push(&cfg.multimodal.resolved_asr_api_key());
+    push(&cfg.memory.rerank_api_key);
+    push(&cfg.memory.embedding_api_key);
     push(&cfg.channels.qqbot.client_secret);
     for peer in cfg.channels.a2a.peers.values() {
         push(&peer.token);
         if let Some(out) = &peer.outbound_token {
             push(out);
+        }
+    }
+    for srv in &cfg.mcp.servers {
+        for (k, v) in &srv.env {
+            let lk = k.to_ascii_lowercase();
+            if ["auth", "token", "secret", "key", "cookie", "password", "passwd"]
+                .iter()
+                .any(|w| lk.contains(w))
+            {
+                push(v);
+            }
+        }
+        for (k, v) in &srv.headers {
+            let lk = k.to_ascii_lowercase();
+            if ["auth", "token", "secret", "key", "cookie", "password", "passwd"]
+                .iter()
+                .any(|w| lk.contains(w))
+            {
+                push(v);
+            }
         }
     }
     push(&cfg.web.resolved_searxng_token());

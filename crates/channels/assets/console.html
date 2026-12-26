@@ -337,7 +337,7 @@ html, body {
 .pill.dim { color: var(--ink-dim); background: var(--surface-well); }
 
 /* Inputs & Tactile Switch */
-input[type="text"], input[type="number"], textarea {
+input[type="text"], input[type="number"], input[type="password"], textarea {
   font: inherit; font-size: 12.5px; color: var(--ink);
   background: var(--surface-well); border: 1px solid var(--border);
   border-radius: 12px; padding: 7px 11px; outline: none; width: 100%;
@@ -347,7 +347,76 @@ input:focus, textarea:focus {
   border-color: rgba(var(--accent-rgb), 0.58);
   box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.13);
 }
+input[readonly] { opacity: 0.72; cursor: default; }
 .mono { font-family: var(--mono); font-size: 11.5px; word-break: break-all; }
+
+/* Settings Workbench & Sub-Tabs */
+.settings-toolbar {
+  position: sticky; top: 10px; z-index: 40;
+  padding: 12px 14px; border-radius: var(--r-panel);
+  background: var(--surface-strong);
+  backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  -webkit-backdrop-filter: blur(var(--blur)) saturate(var(--sat));
+  border: 1px solid var(--border-hot);
+  box-shadow: var(--inner), 0 12px 30px -10px rgba(0,0,0,0.45);
+  display: flex; flex-direction: column; gap: 10px;
+}
+.subtab-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.subtab-btn {
+  font: inherit; font-size: 11.5px; font-weight: 600; color: var(--ink-dim);
+  background: var(--surface-well); border: 1px solid var(--border); border-radius: 999px;
+  padding: 5px 12px; cursor: pointer; transition: all 160ms ease; white-space: nowrap;
+}
+.subtab-btn:hover { color: var(--ink); border-color: var(--border-hot); }
+.subtab-btn.active {
+  color: var(--ink);
+  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.28), rgba(167,139,250,0.22));
+  border-color: rgba(var(--accent-rgb), 0.52);
+  box-shadow: inset 0 1px 1px rgba(255,255,255,0.24);
+}
+.restart-banner {
+  display: none; padding: 11px 15px; border-radius: 16px;
+  background: linear-gradient(135deg, rgba(251,191,36,0.16), rgba(249,115,22,0.10));
+  border: 1px solid rgba(251,191,36,0.48);
+  align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+}
+.restart-banner.show { display: flex; }
+.cfg-card.hidden-by-filter { display: none !important; }
+.cfg-single-col { display: grid; grid-template-columns: 1fr; gap: 16px; }
+.secret-meta { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; color: var(--ink-faint); }
+.kv-row { display: grid; grid-template-columns: minmax(110px, 1fr) minmax(130px, 1.4fr) auto; gap: 6px; align-items: center; }
+@media (max-width: 640px) { .kv-row { grid-template-columns: 1fr; } }
+
+/* Doctor Diagnostics Grid */
+.doc-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1180px) { .doc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 680px) { .doc-grid { grid-template-columns: 1fr; } }
+.doc-tile {
+  position: relative; background: var(--surface-well);
+  border: 1px solid var(--border); border-radius: 13px;
+  padding: 9px 11px 9px 14px; display: flex; flex-direction: column; gap: 3px; overflow: hidden;
+}
+.doc-tile::before {
+  content: ""; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px; border-radius: 0 4px 4px 0;
+  background: var(--ink-faint);
+}
+.doc-tile.ok::before { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+.doc-tile.warn::before { background: var(--warn); box-shadow: 0 0 8px var(--warn); }
+.doc-tile.bad::before { background: var(--bad); box-shadow: 0 0 8px var(--bad); }
+.doc-detail { font-size: 11px; color: var(--ink-dim); word-break: break-all; }
+
+.sub-editor {
+  background: rgba(255,255,255,0.025); border: 1px solid var(--border);
+  border-radius: 14px; padding: 11px 12px; display: flex; flex-direction: column; gap: 8px;
+}
+[data-mode="light"] .sub-editor { background: rgba(255,255,255,0.45); }
+.toml-view {
+  min-height: 360px; max-height: 540px; overflow: auto;
+  padding: 12px 14px; border-radius: 14px;
+  background: var(--surface-well); border: 1px solid var(--border);
+  font-family: var(--mono); font-size: 11.5px; line-height: 1.6;
+  white-space: pre; color: var(--ink);
+}
 
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
 .field-grid.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -629,7 +698,7 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
         <span id="viewSub" class="topbar-sub">512K KV-Cache · 实时遥测 · 跨主机算力调度</span>
       </div>
       <div class="topbar-acts">
-        <span id="verPill" class="pill">v0.5.0</span>
+        <span id="verPill" class="pill">v0.5.6</span>
         <span id="rssPill" class="pill ok">-- MB</span>
         <span id="upPill" class="pill dim">运行 --s</span>
         <button class="g-btn sm" onclick="triggerHeartbeat()">测试静音心跳</button>
@@ -711,14 +780,52 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
         </div>
       </div>
 
-      <div class="g-card" style="--card-accent:#60a5fa;--card-accent-2:#34d399">
+      <div class="g-card" style="--card-accent:#34d399;--card-accent-2:#a78bfa">
         <div class="top-accent"></div>
         <div class="card-hd">
-          <h3>近期工具调用轨迹</h3>
-          <span class="card-hd-sub">实时通过 SSE 推送</span>
+          <div class="row">
+            <h3>系统诊断 Doctor</h3>
+            <span id="docSummary" class="pill dim">未探测</span>
+          </div>
+          <button id="docRunBtn" class="g-btn sm primary" onclick="runDiagnostics()">运行全量自检</button>
         </div>
         <div class="card-body">
-          <div id="ovTraceList" class="list-col scroll-box" style="max-height:240px"></div>
+          <div id="docGrid" class="doc-grid">
+            <div class="mono" style="color:var(--ink-faint)">点击右上角「运行全量自检」并发探测 LLM、Rerank、Embedding、TTS、ASR、ComfyUI、SearXNG、CDP 浏览器、MCP、QQBot 与 SQLite 健康状态。</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="g-card" style="--card-accent:#60a5fa;--card-accent-2:#34d399">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <h3>近期工具调用轨迹</h3>
+            <span class="card-hd-sub">实时通过 SSE 推送</span>
+          </div>
+          <div class="card-body">
+            <div id="ovTraceList" class="list-col scroll-box" style="max-height:260px"></div>
+          </div>
+        </div>
+
+        <div class="g-card" style="--card-accent:#a78bfa;--card-accent-2:#38bdf8">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row">
+              <h3>实时运行事件流</h3>
+              <span class="pill violet">Live SSE</span>
+            </div>
+            <div class="row">
+              <div id="sseFilterDd" class="g-dd" style="min-width:116px"></div>
+              <button id="ssePauseBtn" class="g-btn sm" onclick="toggleSsePause()">暂停</button>
+              <button class="g-btn sm" onclick="clearSseLogs()">清空</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div id="ovSseList" class="list-col scroll-box" style="max-height:260px">
+              <div class="mono" style="color:var(--ink-faint)">等待 SSE 实时事件...</div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -980,10 +1087,11 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
                 </div>
                 <div class="field" style="margin-top:4px"><label>触发提示词</label><input id="cronPrompt" type="text" placeholder="触发时交给 Agent 执行的指令..." /></div>
                 <div class="row" style="justify-content:flex-end;margin-top:4px">
-                  <button class="g-btn sm primary" onclick="upsertCronJob()">新增 / 更新 Cron</button>
+                  <button id="cronCancelEditBtn" class="g-btn sm" style="display:none" onclick="cancelCronEdit()">取消编辑</button>
+                  <button id="cronSaveBtn" class="g-btn sm primary" onclick="upsertCronJob()">新增 / 更新 Cron</button>
                 </div>
               </div>
-              <div id="cronList" class="list-col scroll-box" style="max-height:190px"></div>
+              <div id="cronList" class="list-col scroll-box" style="max-height:240px"></div>
             </div>
           </div>
 
@@ -1152,114 +1260,281 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
       </div>
     </section>
 
-    <!-- ==================== 7. 全量热配置视图 ==================== -->
+    <!-- ==================== 7. 全量热配置视图（14 分区可视化工作台） ==================== -->
     <section id="view-settings" class="view">
-      <div class="grid-2">
-        <!-- 陪伴交互 -->
-        <div class="g-card" style="--card-accent:#ec4899;--card-accent-2:#a78bfa">
+      <!-- 吸顶搜索与子导航栏 -->
+      <div class="settings-toolbar">
+        <div class="between" style="gap:10px">
+          <input id="cfgSearch" type="text" style="flex:1;min-width:200px" placeholder="搜索配置项、TOML 分区名或字段说明（例如：rerank / a2a / mcp / extra_body / proxy）..." oninput="applyCfgFilter()" />
+          <div class="row">
+            <span id="cfgMatchPill" class="pill dim">14 / 14 分区</span>
+            <button class="g-btn sm" onclick="reloadConfigFromDisk()">从磁盘重载</button>
+            <button class="g-btn sm primary" onclick="refreshConfig()">刷新视图</button>
+          </div>
+        </div>
+        <div id="cfgSubtabBar" class="subtab-bar">
+          <button type="button" class="subtab-btn active" data-cat="all" onclick="setCfgTab('all')">全部</button>
+          <button type="button" class="subtab-btn" data-cat="core" onclick="setCfgTab('core')">核心与模型</button>
+          <button type="button" class="subtab-btn" data-cat="companion" onclick="setCfgTab('companion')">陪伴与钩子</button>
+          <button type="button" class="subtab-btn" data-cat="mm" onclick="setCfgTab('mm')">多模态与记忆</button>
+          <button type="button" class="subtab-btn" data-cat="channels" onclick="setCfgTab('channels')">通道与 A2A</button>
+          <button type="button" class="subtab-btn" data-cat="tools" onclick="setCfgTab('tools')">工具与 MCP</button>
+          <button type="button" class="subtab-btn" data-cat="web" onclick="setCfgTab('web')">联网与浏览器</button>
+          <button type="button" class="subtab-btn" data-cat="security" onclick="setCfgTab('security')">安全与路径</button>
+          <button type="button" class="subtab-btn" data-cat="server" onclick="setCfgTab('server')">服务与 TOML</button>
+        </div>
+      </div>
+
+      <!-- 重启生效提醒条 -->
+      <div id="restartBanner" class="restart-banner">
+        <div>
+          <strong style="color:var(--warn)">以下配置变更已写入磁盘，需重启服务进程后生效</strong>
+          <div id="restartFieldsText" class="mono" style="margin-top:3px;color:var(--ink-dim)"></div>
+        </div>
+        <button class="g-btn sm" onclick="document.getElementById('restartBanner').classList.remove('show')">知道了</button>
+      </div>
+
+      <div id="cfgCardsWrap" class="cfg-single-col">
+        <!-- 1. [agent] -->
+        <div class="g-card cfg-card" data-cat="core" data-section="agent" style="--card-accent:#38bdf8;--card-accent-2:#818cf8">
           <div class="top-accent"></div>
           <div class="card-hd">
-            <h3>陪伴与对话节奏（[companion]）</h3>
-            <button class="g-btn sm primary" onclick="saveCompanionCfg()">热保存</button>
+            <div class="row"><h3>核心身份与上下文（[agent]）</h3><span class="pill ok">热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveAgentCfg()">保存 [agent]</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid cols-3">
+              <div class="field"><label>Agent ID（只读）</label><input id="aId" type="text" readonly /></div>
+              <div class="field"><label>Workspace 路径（只读）</label><input id="aWorkspace" type="text" readonly class="mono" /></div>
+              <div class="field"><label>Data Dir 路径（只读）</label><input id="aDataDir" type="text" readonly class="mono" /></div>
+            </div>
+            <div class="field-grid cols-3">
+              <div class="field"><label>Agent 名称 (name)</label><input id="aName" type="text" /></div>
+              <div class="field"><label>时区偏移 (timezone)</label><input id="aTimezone" type="text" placeholder="+08:00" /></div>
+              <div class="field"><label>单轮最大工具步数 (max_tool_steps)</label><input id="aMaxSteps" type="number" min="1" max="64" /></div>
+              <div class="field"><label>最大上下文 Tokens (max_context_tokens)</label><input id="aMaxCtx" type="number" step="10000" min="16000" max="2000000" /></div>
+              <div class="field"><label>压缩触发阈值 (compact_trigger_tokens)</label><input id="aCompactTrig" type="number" step="10000" min="8000" max="500000" /></div>
+              <div class="field"><label>压缩保留近期消息条数 (keep_recent_messages)</label><input id="aKeepRecent" type="number" min="6" max="120" /></div>
+              <div class="field"><label>单个引导文件字符上限 (bootstrap_max_chars)</label><input id="aBootMax" type="number" step="1000" min="4000" max="120000" /></div>
+            </div>
+            <div class="sub-editor">
+              <div class="kv-k">常驻冻结前缀引导文件顺序（bootstrap_files）</div>
+              <div id="chips_bootstrap_files" class="chip-list"></div>
+              <div class="row"><input id="chipAdd_bootstrap_files" type="text" placeholder="例如：IDENTITY.md" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addChip('bootstrap_files');}" /><button class="g-btn sm" onclick="addChip('bootstrap_files')">添加</button></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. [llm] -->
+        <div class="g-card cfg-card" data-cat="core" data-section="llm" style="--card-accent:#6366f1;--card-accent-2:#38bdf8">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>模型路由与推理参数（[llm]）</h3><span class="pill ok">热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveLlmCfg()">保存 [llm]</button>
           </div>
           <div class="card-body list-col" style="gap:10px">
             <div class="field-grid">
-              <div class="field"><label>连发防抖基础窗口 (ms)</label><input id="cDeb" type="number" step="500" /></div>
-              <div class="field"><label>连发合并等待上限 (ms)</label><input id="cDebMax" type="number" step="1000" /></div>
-              <div class="field"><label>气泡最小间隔 (ms)</label><input id="cBubMin" type="number" step="50" /></div>
-              <div class="field"><label>气泡最大间隔 (ms)</label><input id="cBubMax" type="number" step="50" /></div>
-              <div class="field"><label>单轮最大气泡数</label><input id="cBubCnt" type="number" min="1" max="10" /></div>
-              <div class="field"><label>群聊防抢话冷却 (s)</label><input id="cGrpCool" type="number" min="0" max="120" /></div>
-              <div class="field"><label>空闲提炼静默时间 (s)</label><input id="cIdleSec" type="number" min="30" max="3600" /></div>
-              <div class="field"><label>空闲提炼最少轮次</label><input id="cIdleTurns" type="number" min="1" max="50" /></div>
+              <div class="field"><label>主端点 (base_url)</label><input id="lBaseUrl" type="text" class="mono" placeholder="http://127.0.0.1:8000/v1" /></div>
+              <div class="field"><label>主模型名 (model)</label><input id="lModel" type="text" class="mono" /></div>
+              <div class="field"><label>环境变量密钥名 (api_key_env，优先读取)</label><input id="lApiKeyEnv" type="text" class="mono" placeholder="留空则使用 api_key" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>主 API Key（写保护）</label><span id="st_lApiKey" class="pill dim">未配置</span></div>
+                <input id="lApiKey" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+                <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input id="clr_lApiKey" type="checkbox" /> 保存时清空已存主 API Key</label>
+              </div>
+              <div class="field"><label>备用端点 (fallback_base_url)</label><input id="lFbUrl" type="text" class="mono" placeholder="留空不启用回退" /></div>
+              <div class="field"><label>备用模型名 (fallback_model)</label><input id="lFbModel" type="text" class="mono" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>备用 API Key（写保护）</label><span id="st_lFbKey" class="pill dim">未配置</span></div>
+                <input id="lFbKey" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+                <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input id="clr_lFbKey" type="checkbox" /> 保存时清空备用 API Key</label>
+              </div>
             </div>
-            <div class="field-grid">
+            <div class="field-grid cols-3">
+              <div class="field"><label>Max Tokens (max_tokens)</label><input id="lMaxTok" type="number" step="512" min="256" max="32768" /></div>
+              <div class="field"><label>Temperature（留空用模型默认）</label><input id="lTemp" type="number" step="0.05" placeholder="留空" /></div>
+              <div class="field"><label>请求超时 (timeout_secs)</label><input id="lTimeout" type="number" min="15" max="600" /></div>
+              <div class="field"><label>视觉图片最大边长 (vision_max_edge)</label><input id="lVisEdge" type="number" step="64" min="512" max="4096" /></div>
+              <div class="field"><label>视觉 JPEG 质量 (vision_jpeg_quality)</label><input id="lVisQual" type="number" min="50" max="98" /></div>
+            </div>
+            <div class="field">
+              <label>附加请求体参数 (extra_body · 必须是合法 JSON 对象)</label>
+              <textarea id="lExtraBody" rows="4" class="mono" placeholder="{}"></textarea>
+            </div>
+          </div>
+        </div>
+
+        <!-- 3. [companion] -->
+        <div class="g-card cfg-card" data-cat="companion" data-section="companion" style="--card-accent:#ec4899;--card-accent-2:#a78bfa">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>陪伴与对话节奏（[companion]）</h3><span class="pill ok">热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveCompanionCfg()">保存 [companion]</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid cols-3">
+              <div class="field"><label>连发防抖基础窗口 (debounce_ms)</label><input id="cDeb" type="number" step="500" /></div>
+              <div class="field"><label>连发合并上限 (debounce_max_ms)</label><input id="cDebMax" type="number" step="1000" /></div>
+              <div class="field"><label>气泡最小间隔 (bubble_min_delay_ms)</label><input id="cBubMin" type="number" step="50" /></div>
+              <div class="field"><label>气泡最大间隔 (bubble_max_delay_ms)</label><input id="cBubMax" type="number" step="50" /></div>
+              <div class="field"><label>单轮最大气泡数 (bubble_max_count)</label><input id="cBubCnt" type="number" min="1" max="10" /></div>
+              <div class="field"><label>群聊防抢话冷却 (group_turn_cooldown_secs)</label><input id="cGrpCool" type="number" min="0" max="120" /></div>
+              <div class="field"><label>空闲提炼静默时间 (idle_consolidate_secs)</label><input id="cIdleSec" type="number" min="30" max="3600" /></div>
+              <div class="field"><label>空闲提炼最少轮次 (idle_consolidate_min_turns)</label><input id="cIdleTurns" type="number" min="1" max="50" /></div>
+            </div>
+            <div class="field-grid cols-3">
               <div class="field-row"><span class="lbl">生成中允许新消息打断</span><label class="sw"><input id="cInterrupt" type="checkbox" /><span class="sw-track"></span></label></div>
               <div class="field-row"><span class="lbl">短句自动拆气泡</span><label class="sw"><input id="cBubSplit" type="checkbox" /><span class="sw-track"></span></label></div>
               <div class="field-row"><span class="lbl">边生成边吐首气泡</span><label class="sw"><input id="cStreamBub" type="checkbox" /><span class="sw-track"></span></label></div>
               <div class="field-row"><span class="lbl">自动解析 &lt;voice&gt; 情绪语音</span><label class="sw"><input id="cTtsTag" type="checkbox" /><span class="sw-track"></span></label></div>
               <div class="field-row"><span class="lbl">空闲异步记账与记忆提炼</span><label class="sw"><input id="cIdleOn" type="checkbox" /><span class="sw-track"></span></label></div>
             </div>
-          </div>
-        </div>
-
-        <!-- 模型、上下文与多模态 -->
-        <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#6366f1">
-          <div class="top-accent"></div>
-          <div class="card-hd">
-            <h3>模型、上下文与多模态（[agent / llm / multimodal]）</h3>
-            <button class="g-btn sm primary" onclick="saveModelCfg()">热保存</button>
-          </div>
-          <div class="card-body list-col" style="gap:10px">
-            <div class="field-grid">
-              <div class="field"><label>Agent 名称</label><input id="mAgentName" type="text" /></div>
-              <div class="field"><label>主模型名</label><input id="mLlmModel" type="text" /></div>
-              <div class="field"><label>Max Tokens</label><input id="mMaxTok" type="number" step="512" /></div>
-              <div class="field"><label>Temperature（留空用模型默认）</label><input id="mTemp" type="number" step="0.05" placeholder="留空" /></div>
-              <div class="field"><label>单轮最大工具步数</label><input id="mMaxSteps" type="number" min="1" max="64" /></div>
-              <div class="field"><label>LLM 请求超时 (s)</label><input id="mTimeout" type="number" min="15" max="600" /></div>
-              <div class="field"><label>压缩触发阈值 (Tokens)</label><input id="mCompactTrig" type="number" step="10000" /></div>
-              <div class="field"><label>压缩保留近期消息条数</label><input id="mKeepRecent" type="number" min="6" max="120" /></div>
-              <div class="field"><label>视觉图片缩放最大边长</label><input id="mVisEdge" type="number" step="64" /></div>
-              <div class="field"><label>视觉 JPEG 压缩质量</label><input id="mVisQual" type="number" min="50" max="98" /></div>
-              <div class="field"><label>Breeze TTS 音色</label><input id="mTtsVoice" type="text" /></div>
-              <div class="field"><label>ASR 模型名</label><input id="mAsrModel" type="text" /></div>
-            </div>
-            <div class="item-box mono" id="mReadonlyEndpoints" style="color:var(--ink-dim)">--</div>
-          </div>
-        </div>
-
-        <!-- 记忆检索与联网抓取 -->
-        <div class="g-card" style="--card-accent:#34d399;--card-accent-2:#38bdf8">
-          <div class="top-accent"></div>
-          <div class="card-hd">
-            <h3>记忆检索与联网搜索（[memory / web]）</h3>
-            <button class="g-btn sm primary" onclick="saveMemoryWebCfg()">热保存</button>
-          </div>
-          <div class="card-body list-col" style="gap:10px">
-            <div class="field-grid">
-              <div class="field-row"><span class="lbl">每轮自动主动召回</span><label class="sw"><input id="mwAutoRecall" type="checkbox" /><span class="sw-track"></span></label></div>
-              <div class="field-row"><span class="lbl">后台异步补齐向量</span><label class="sw"><input id="mwEmbBg" type="checkbox" /><span class="sw-track"></span></label></div>
-              <div class="field"><label>宽召回候选条数</label><input id="mwCand" type="number" min="4" max="60" /></div>
-              <div class="field"><label>精排后保留 Top-K</label><input id="mwTopK" type="number" min="1" max="20" /></div>
-              <div class="field"><label>最短触发召回字数</label><input id="mwMinChars" type="number" min="1" max="30" /></div>
-              <div class="field"><label>Rerank 最低分阈值</label><input id="mwRrMin" type="number" step="0.1" /></div>
-              <div class="field"><label>后台向量批大小</label><input id="mwEmbBatch" type="number" min="1" max="64" /></div>
-              <div class="field"><label>Rerank 超时 (s)</label><input id="mwRrTimeout" type="number" min="2" max="30" /></div>
-            </div>
-            <div class="field-grid">
-              <div class="field-row"><span class="lbl">启用联网搜索与抓取</span><label class="sw"><input id="mwWebOn" type="checkbox" /><span class="sw-track"></span></label></div>
-              <div class="field-row"><span class="lbl">启用 Jina Reader 二级兜底</span><label class="sw"><input id="mwJina" type="checkbox" /><span class="sw-track"></span></label></div>
-              <div class="field"><label>网页抓取超时 (s)</label><input id="mwWebTimeout" type="number" min="5" max="90" /></div>
-              <div class="field"><label>网页正文最大字数</label><input id="mwWebChars" type="number" step="1000" /></div>
+            <div class="sub-editor">
+              <div class="kv-k">同群已知同伴 Bot ID（peer_bot_ids · 防双 Agent 刷屏互聊）</div>
+              <div id="chips_peer_bot_ids" class="chip-list"></div>
+              <div class="row"><input id="chipAdd_peer_bot_ids" type="text" placeholder="输入同伴 Bot sender_id" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addChip('peer_bot_ids');}" /><button class="g-btn sm" onclick="addChip('peer_bot_ids')">添加</button></div>
             </div>
           </div>
         </div>
 
-        <!-- 通道配置（QQBot & A2A） -->
-        <div class="g-card" style="--card-accent:#fbbf24;--card-accent-2:#a78bfa">
+        <!-- 4. [hooks] -->
+        <div class="g-card cfg-card" data-cat="companion" data-section="hooks" style="--card-accent:#fbbf24;--card-accent-2:#ec4899">
           <div class="top-accent"></div>
           <div class="card-hd">
-            <h3>通道与群策略（[channels.qqbot / a2a]）</h3>
-            <button class="g-btn sm primary" onclick="saveChannelsCfg()">热保存</button>
+            <div class="row"><h3>生命周期钩子、心跳与做梦（[hooks]）</h3><span class="pill ok">热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveFullHooksCfg()">保存 [hooks]</button>
           </div>
           <div class="card-body list-col" style="gap:10px">
-            <div class="field-grid">
-              <div class="field"><label>QQ 私聊策略</label><div id="qqDmPolicyDd" class="g-dd"></div></div>
-              <div class="field"><label>附件单文件上限 (MB)</label><input id="chMaxAttMb" type="number" min="1" max="200" /></div>
-              <div class="field"><label>A2A 每分钟限流</label><input id="chA2aRate" type="number" min="1" max="300" /></div>
-              <div class="field"><label>A2A 防死循环最大互聊轮次</label><input id="chA2aTurns" type="number" min="1" max="30" /></div>
+            <div class="field-grid cols-3">
+              <div class="field-row"><span class="lbl">启用静音心跳</span><label class="sw"><input id="fhHbOn" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">启用凌晨做梦反思</span><label class="sw"><input id="fhDreamOn" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">做梦后自动 Git 快照</span><label class="sw"><input id="fhDreamGit" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>钩子超时秒数 (timeout_secs)</label><input id="fhTimeout" type="number" min="3" max="120" /></div>
+              <div class="field"><label>心跳周期 (heartbeat_interval_secs)</label><input id="fhHbInt" type="number" min="120" max="7200" /></div>
+              <div class="field"><label>心跳随机抖动 (heartbeat_jitter_secs)</label><input id="fhHbJit" type="number" min="0" max="3600" /></div>
+              <div class="field"><label>做梦小时 (dream_hour)</label><input id="fhDreamH" type="number" min="0" max="23" /></div>
+              <div class="field"><label>做梦分钟 (dream_minute)</label><input id="fhDreamM" type="number" min="0" max="59" /></div>
+              <div class="field"><label>唤醒目标会话 (wake_target_session)</label><input id="fhWakeTarget" type="text" class="mono" /></div>
             </div>
-            <div class="field"><label>QQ 私聊白名单 OpenID（逗号分隔）</label><input id="chAllowFrom" type="text" /></div>
             <div class="field-grid">
-              <div class="field-row"><span class="lbl">全局群聊默认需 @</span><label class="sw"><input id="chReqAt" type="checkbox" /><span class="sw-track"></span></label></div>
-              <div class="field-row"><span class="lbl">启用 Markdown 支持</span><label class="sw"><input id="chMd" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>心跳补算命令 (heartbeat_tick_cmd · JSON 数组或每行一个参数)</label><textarea id="fhTickCmd" rows="2" class="mono"></textarea></div>
+              <div class="field"><label>唤醒判定命令 (wake_check_cmd · 退出码 0 才唤醒)</label><textarea id="fhWakeCmd" rows="2" class="mono"></textarea></div>
+              <div class="field"><label>推理前快照命令 (before_prompt_cmd)</label><textarea id="fhBeforeCmd" rows="2" class="mono"></textarea></div>
+              <div class="field"><label>轮次后记账命令 (after_turn_cmd)</label><textarea id="fhAfterCmd" rows="2" class="mono"></textarea></div>
+              <div class="field"><label>空闲记账前缀命令 (idle_state_cmd)</label><textarea id="fhIdleCmd" rows="2" class="mono"></textarea></div>
+              <div class="field"><label>自定义做梦提示词 (dream_prompt · 留空用内置默认)</label><textarea id="fhDreamPrompt" rows="2"></textarea></div>
             </div>
-            <div class="item-box">
-              <div class="kv-k" style="margin-bottom:6px">按群独立配置（[channels.qqbot.groups]）</div>
+            <div class="sub-editor">
+              <div class="kv-k">唤醒按需注入文档列表（wake_prompt_files）</div>
+              <div id="chips_wake_prompt_files" class="chip-list"></div>
+              <div class="row"><input id="chipAdd_wake_prompt_files" type="text" placeholder="相对路径，如：prompts/wake.md" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addChip('wake_prompt_files');}" /><button class="g-btn sm" onclick="addChip('wake_prompt_files')">添加</button></div>
+            </div>
+            <div class="sub-editor">
+              <div class="between"><span class="kv-k">Hook 公共环境变量（[hooks.env]）</span><button class="g-btn sm" onclick="addKvRow('hooksEnv')">+ 添加变量</button></div>
+              <div id="kv_hooksEnv" class="list-col" style="gap:6px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 5. [multimodal] -->
+        <div class="g-card cfg-card" data-cat="mm" data-section="multimodal" style="--card-accent:#a78bfa;--card-accent-2:#ec4899">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>多模态语音与图像端点（[multimodal]）</h3><span class="pill ok">热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveMultimodalCfg()">保存 [multimodal]</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid cols-3">
+              <div class="field"><label>TTS 端点 (breeze_url)</label><input id="mmTtsUrl" type="text" class="mono" placeholder="http://127.0.0.1:8091/v1/audio/speech" /></div>
+              <div class="field"><label>TTS 模型 (breeze_model)</label><input id="mmTtsModel" type="text" class="mono" /></div>
+              <div class="field"><label>TTS 音色 (breeze_voice)</label><input id="mmTtsVoice" type="text" class="mono" /></div>
+              <div class="field"><label>TTS 格式 (breeze_format)</label><input id="mmTtsFmt" type="text" class="mono" placeholder="wav / mp3 / opus" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>TTS API Key（写保护）</label><span id="st_mmTtsKey" class="pill dim">未配置</span></div>
+                <input id="mmTtsKey" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+                <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input id="clr_mmTtsKey" type="checkbox" /> 清空</label>
+              </div>
+              <div class="field"><label>ComfyUI 端点 (comfy_url)</label><input id="mmComfyUrl" type="text" class="mono" placeholder="http://127.0.0.1:8188" /></div>
+              <div class="field"><label>ASR 端点 (asr_url)</label><input id="mmAsrUrl" type="text" class="mono" placeholder="http://127.0.0.1:8099/v1/audio/transcriptions" /></div>
+              <div class="field"><label>ASR 模型 (asr_model)</label><input id="mmAsrModel" type="text" class="mono" /></div>
+              <div class="field"><label>ASR 密钥文件路径 (asr_api_key_file)</label><input id="mmAsrKeyFile" type="text" class="mono" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>ASR API Key（写保护）</label><span id="st_mmAsrKey" class="pill dim">未配置</span></div>
+                <input id="mmAsrKey" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+                <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input id="clr_mmAsrKey" type="checkbox" /> 清空</label>
+              </div>
+              <div class="field"><label>VL4B 专职识图端点 (vl4b_url)</label><input id="mmVlUrl" type="text" class="mono" /></div>
+              <div class="field"><label>VL4B 模型 (vl4b_model)</label><input id="mmVlModel" type="text" class="mono" /></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 6. [memory] -->
+        <div class="g-card cfg-card" data-cat="mm" data-section="memory" style="--card-accent:#34d399;--card-accent-2:#38bdf8">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>记忆召回、重排与向量索引（[memory]）</h3><span class="pill ok">热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveMemoryCfg()">保存 [memory]</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid cols-3">
+              <div class="field-row"><span class="lbl">每轮自动主动召回</span><label class="sw"><input id="meAutoRecall" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">后台异步补齐向量</span><label class="sw"><input id="meEmbBg" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>宽召回候选数 (recall_candidates)</label><input id="meCand" type="number" min="4" max="60" /></div>
+              <div class="field"><label>精排 Top-K (recall_top_k)</label><input id="meTopK" type="number" min="1" max="20" /></div>
+              <div class="field"><label>最短触发字数 (recall_min_query_chars)</label><input id="meMinChars" type="number" min="1" max="30" /></div>
+              <div class="field"><label>向量批大小 (embedding_bg_batch_size)</label><input id="meEmbBatch" type="number" min="1" max="64" /></div>
+            </div>
+            <div class="field-grid cols-3">
+              <div class="field"><label>Rerank 端点 (rerank_url)</label><input id="meRrUrl" type="text" class="mono" /></div>
+              <div class="field"><label>Rerank 模型 (rerank_model)</label><input id="meRrModel" type="text" class="mono" /></div>
+              <div class="field"><label>Rerank 最低阈值 (rerank_min_score)</label><input id="meRrMin" type="number" step="0.1" /></div>
+              <div class="field"><label>Rerank 超时 (rerank_timeout_secs)</label><input id="meRrTimeout" type="number" min="2" max="30" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>Rerank API Key（留空复用 LLM Key）</label><span id="st_meRrKey" class="pill dim">未配置</span></div>
+                <input id="meRrKey" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+                <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input id="clr_meRrKey" type="checkbox" /> 清空</label>
+              </div>
+              <div class="field"><label>Embedding 超时 (embedding_timeout_secs)</label><input id="meEmbTimeout" type="number" min="2" max="60" /></div>
+              <div class="field"><label>Embedding 端点 (embedding_url)</label><input id="meEmbUrl" type="text" class="mono" /></div>
+              <div class="field"><label>Embedding 模型 (embedding_model)</label><input id="meEmbModel" type="text" class="mono" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>Embedding API Key（写保护）</label><span id="st_meEmbKey" class="pill dim">未配置</span></div>
+                <input id="meEmbKey" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+                <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input id="clr_meEmbKey" type="checkbox" /> 清空</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 7. [channels.qqbot] -->
+        <div class="g-card cfg-card" data-cat="channels" data-section="channels.qqbot" style="--card-accent:#fbbf24;--card-accent-2:#38bdf8">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>QQBot 通道接入与群策略（[channels.qqbot]）</h3><span class="pill warn">混合：连接项需重启 / 策略热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveQqbotCfg()">保存 [channels.qqbot]</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid cols-3">
+              <div class="field-row"><div><div class="lbl">启用 QQBot（需重启）</div><div class="hint">Gateway 长连接开关</div></div><label class="sw"><input id="qqEnabled" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><div><div class="lbl">沙箱环境（需重启）</div><div class="hint">sandbox 测试网</div></div><label class="sw"><input id="qqSandbox" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">全局群聊默认需 @</span><label class="sw"><input id="qqReqAt" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>App ID（需重启）</label><input id="qqAppId" type="text" class="mono" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>Client Secret（写保护 · 需重启）</label><span id="st_qqSecret" class="pill dim">未配置</span></div>
+                <input id="qqSecret" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+              </div>
+              <div class="field"><label>Intents 位掩码（需重启，默认 33554432）</label><input id="qqIntents" type="number" /></div>
+              <div class="field"><label>私聊策略 (dm_policy)</label><div id="qqDmPolicyDd" class="g-dd"></div></div>
+              <div class="field"><label>附件单文件上限 (MB)</label><input id="qqMaxAttMb" type="number" min="1" max="200" /></div>
+              <div class="field-row" style="margin-top:14px"><span class="lbl">启用 Markdown 支持</span><label class="sw"><input id="qqMd" type="checkbox" /><span class="sw-track"></span></label></div>
+            </div>
+            <div class="field"><label>私聊白名单 OpenID（allow_from，逗号分隔）</label><input id="qqAllowFrom" type="text" class="mono" /></div>
+            <div class="sub-editor">
+              <div class="kv-k">按群独立策略（[channels.qqbot.groups]）</div>
               <div id="qqGroupsList" class="list-col" style="gap:6px"></div>
-              <div class="row" style="margin-top:8px">
-                <input id="newGrpId" type="text" placeholder="群 OpenID" style="flex:2" />
+              <div class="row" style="margin-top:4px">
+                <input id="newGrpId" type="text" placeholder="群 OpenID" style="flex:2" class="mono" />
                 <input id="newGrpName" type="text" placeholder="群备注名" style="flex:1" />
                 <button class="g-btn sm" onclick="addQqGroupRow()">新增群</button>
               </div>
@@ -1267,30 +1542,208 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
           </div>
         </div>
 
-        <!-- 共用浏览器（[browser]） -->
-        <div class="g-card" style="--card-accent:#38bdf8;--card-accent-2:#34d399">
+        <!-- 8. [channels.a2a] -->
+        <div class="g-card cfg-card" data-cat="channels" data-section="channels.a2a" style="--card-accent:#a78bfa;--card-accent-2:#fbbf24">
           <div class="top-accent"></div>
           <div class="card-hd">
-            <h3>共用浏览器（[browser]）</h3>
-            <button class="g-btn sm primary" onclick="saveBrowserCfg()">热保存</button>
+            <div class="row"><h3>Agent 间协同协议（[channels.a2a]）</h3><span class="pill ok">热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveA2aCfg()">保存 [channels.a2a]</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid cols-3">
+              <div class="field-row"><span class="lbl">启用 A2A 接口 (/a2a/v1)</span><label class="sw"><input id="a2aEnabled" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>每分钟限流 (rate_limit_per_minute)</label><input id="a2aRate" type="number" min="1" max="300" /></div>
+              <div class="field"><label>最大自动互聊轮次 (max_auto_turns)</label><input id="a2aTurns" type="number" min="1" max="30" /></div>
+              <div class="field"><label>回复等待超时 (reply_timeout_ms)</label><input id="a2aTimeout" type="number" step="5000" min="10000" max="600000" /></div>
+              <div class="field" style="grid-column:span 2"><label>对外宣告地址 (advertised_url)</label><input id="a2aAdvUrl" type="text" class="mono" placeholder="https://agent.example.com/a2a/v1" /></div>
+            </div>
+            <div class="sub-editor">
+              <div class="kv-k">Agent Card 对外暴露列表（expose_agents）</div>
+              <div id="chips_expose_agents" class="chip-list"></div>
+              <div class="row"><input id="chipAdd_expose_agents" type="text" placeholder="Agent ID" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addChip('expose_agents');}" /><button class="g-btn sm" onclick="addChip('expose_agents')">添加</button></div>
+            </div>
+            <div class="sub-editor">
+              <div class="between"><span class="kv-k">对端节点列表（[channels.a2a.peers] · 令牌留空保持原值）</span><button class="g-btn sm" onclick="addA2aPeerRow()">+ 新增对端</button></div>
+              <div id="a2aPeersList" class="list-col" style="gap:8px"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 9. [tools] -->
+        <div class="g-card cfg-card" data-cat="tools" data-section="tools" style="--card-accent:#38bdf8;--card-accent-2:#34d399">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>内置工具与技能目录（[tools]）</h3><span class="pill ok">热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveToolsCfg()">保存 [tools]</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid cols-3">
+              <div class="field-row"><span class="lbl">启用 exec_shell 工具</span><label class="sw"><input id="tShellOn" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>Shell 超时秒数 (shell_timeout_secs)</label><input id="tShellTimeout" type="number" min="5" max="300" /></div>
+              <div class="field"><label>Shell 输出上限字节 (shell_max_output_bytes)</label><input id="tShellMaxOut" type="number" step="4096" min="4096" max="131072" /></div>
+            </div>
+            <div class="sub-editor">
+              <div class="kv-k">额外技能扫描目录（extra_skill_dirs）</div>
+              <div id="chips_extra_skill_dirs" class="chip-list"></div>
+              <div class="row"><input id="chipAdd_extra_skill_dirs" type="text" class="mono" placeholder="例如：~/.openclaw/skills" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addChip('extra_skill_dirs');}" /><button class="g-btn sm" onclick="addChip('extra_skill_dirs')">添加</button></div>
+            </div>
+            <div class="sub-editor">
+              <div class="kv-k">全局禁用工具列表（tools.deny · 也可在「工具与技能」页一键切换）</div>
+              <div id="chips_tools_deny" class="chip-list"></div>
+              <div class="row"><input id="chipAdd_tools_deny" type="text" class="mono" placeholder="输入工具名，如：exec_shell" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addChip('tools_deny');}" /><button class="g-btn sm" onclick="addChip('tools_deny')">添加</button></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 10. [[mcp.servers]] -->
+        <div class="g-card cfg-card" data-cat="tools" data-section="mcp.servers" style="--card-accent:#818cf8;--card-accent-2:#34d399">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>外部 MCP 服务管理（[[mcp.servers]]）</h3><span class="pill warn">需重启生效</span></div>
+            <div class="row">
+              <button class="g-btn sm" onclick="addMcpServerRow()">+ 新增 MCP 服务</button>
+              <button class="g-btn sm primary" onclick="saveMcpCfg()">保存 [[mcp.servers]]</button>
+            </div>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div id="mcpServersList" class="list-col" style="gap:10px"></div>
+          </div>
+        </div>
+
+        <!-- 11. [web] -->
+        <div class="g-card cfg-card" data-cat="web" data-section="web" style="--card-accent:#34d399;--card-accent-2:#60a5fa">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>联网搜索与三级网页抓取（[web]）</h3><span class="pill ok">热生效</span></div>
+            <button class="g-btn sm primary" onclick="saveWebCfg()">保存 [web]</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid cols-3">
+              <div class="field-row"><span class="lbl">启用联网搜索与抓取</span><label class="sw"><input id="wEnabled" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">启用 Jina Reader 二级兜底</span><label class="sw"><input id="wJina" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>请求超时 (timeout_secs)</label><input id="wTimeout" type="number" min="5" max="90" /></div>
+              <div class="field"><label>正文截断字数 (max_fetch_chars)</label><input id="wMaxChars" type="number" step="1000" min="2000" max="40000" /></div>
+              <div class="field" style="grid-column:span 2"><label>海外抓取代理 (proxy_url)</label><input id="wProxy" type="text" class="mono" placeholder="http://127.0.0.1:1081" /></div>
+              <div class="field"><label>SearXNG 地址 (searxng_url)</label><input id="wSearxUrl" type="text" class="mono" /></div>
+              <div class="field"><label>SearXNG 令牌文件 (searxng_token_file)</label><input id="wSearxTokFile" type="text" class="mono" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>SearXNG Token（写保护）</label><span id="st_wSearxTok" class="pill dim">未配置</span></div>
+                <input id="wSearxTok" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+                <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input id="clr_wSearxTok" type="checkbox" /> 清空</label>
+              </div>
+              <div class="field"><label>DeepSeek 搜索端点 (deepseek_search_url)</label><input id="wDsUrl" type="text" class="mono" /></div>
+              <div class="field"><label>DeepSeek 搜索模型 (deepseek_search_model)</label><input id="wDsModel" type="text" class="mono" /></div>
+              <div class="field"><label>DeepSeek 密钥文件 (deepseek_search_api_key_file)</label><input id="wDsKeyFile" type="text" class="mono" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>DeepSeek 搜索 Key（写保护）</label><span id="st_wDsKey" class="pill dim">未配置</span></div>
+                <input id="wDsKey" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+                <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input id="clr_wDsKey" type="checkbox" /> 清空</label>
+              </div>
+              <div class="field" style="grid-column:span 2"><label>三级浏览器抓取兜底命令 (browser_fetch_cmd · JSON 数组或每行一个参数)</label><textarea id="wBrowserCmd" rows="2" class="mono"></textarea></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 12. [browser] -->
+        <div class="g-card cfg-card" data-cat="web" data-section="browser" style="--card-accent:#38bdf8;--card-accent-2:#34d399">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>共用浏览器（[browser]）</h3><span class="pill ok">热生效</span></div>
+            <div class="row">
+              <button class="g-btn sm" onclick="switchView('browser')">打开共用浏览器</button>
+              <button class="g-btn sm primary" onclick="saveBrowserCfg()">保存 [browser]</button>
+            </div>
           </div>
           <div class="card-body list-col" style="gap:10px">
             <div class="field-row">
               <span class="lbl">启用控制台共用浏览器面板</span>
               <label class="sw"><input id="brEnabled" type="checkbox" /><span class="sw-track"></span></label>
             </div>
-            <div class="field">
-              <label>Chrome CDP HTTP 地址（仅允许回环或私网 IP）</label>
-              <input id="brCdpUrl" type="text" placeholder="http://127.0.0.1:9222" />
-            </div>
-            <div class="field-grid">
+            <div class="field-grid cols-3">
+              <div class="field" style="grid-column:span 3"><label>Chrome CDP HTTP 地址（仅允许回环或私网 IP）</label><input id="brCdpUrl" type="text" class="mono" placeholder="http://127.0.0.1:9222" /></div>
               <div class="field"><label>JPEG 推流画质 (30-95)</label><input id="brQuality" type="number" min="30" max="95" /></div>
               <div class="field"><label>默认视口宽度 (px)</label><input id="brWidth" type="number" min="320" max="2560" step="10" /></div>
               <div class="field"><label>默认视口高度 (px)</label><input id="brHeight" type="number" min="320" max="1600" step="10" /></div>
             </div>
-            <div class="mono" style="color:var(--ink-faint);font-size:11px">
-              通过原生 Rust WebSocket 桥接 Chrome DevTools Protocol Screencast，零额外进程，与 Agent 共享同一份登录态与标签页。
+          </div>
+        </div>
+
+        <!-- 13. [security] 进阶字段（与「权限与审批」互补） -->
+        <div class="g-card cfg-card" data-cat="security" data-section="security" style="--card-accent:#f87171;--card-accent-2:#fbbf24">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>安全总开关、路径与别名（[security]）</h3><span class="pill ok">热生效</span></div>
+            <div class="row">
+              <button class="g-btn sm" onclick="switchView('security')">前往审批中心</button>
+              <button class="g-btn sm primary" onclick="saveSecurityAdvCfg()">保存 [security]</button>
             </div>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-row">
+              <div><div class="lbl">安全防护总开关 (security.enabled)</div><div class="hint">关闭后将跳过全部 RBAC、污点、路径与 Shell 拦截（不建议关闭）</div></div>
+              <label class="sw"><input id="secMasterOn" type="checkbox" /><span class="sw-track"></span></label>
+            </div>
+            <div class="sub-editor">
+              <div class="between">
+                <span class="kv-k">主人 sender_id 列表（owner_ids）</span>
+                <label class="secret-meta" style="cursor:pointer"><input id="secAllowEmptyOwner" type="checkbox" /> 确认允许清空</label>
+              </div>
+              <div id="chips_owner_ids" class="chip-list"></div>
+              <div class="row"><input id="chipAdd_owner_ids" type="text" class="mono" placeholder="输入主人 OpenID" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addChip('owner_ids');}" /><button class="g-btn sm" onclick="addChip('owner_ids')">添加</button></div>
+            </div>
+            <div class="sub-editor">
+              <div class="kv-k">额外受保护/禁止路径前缀（extra_denied_paths）</div>
+              <div id="chips_extra_denied_paths" class="chip-list"></div>
+              <div class="row"><input id="chipAdd_extra_denied_paths" type="text" class="mono" placeholder="例如：~/.aws" style="flex:1" onkeydown="if(event.key==='Enter'){event.preventDefault();addChip('extra_denied_paths');}" /><button class="g-btn sm" onclick="addChip('extra_denied_paths')">添加</button></div>
+            </div>
+            <div class="sub-editor">
+              <div class="between"><span class="kv-k">外发目标会话别名映射（target_aliases：alias → session）</span><button class="g-btn sm" onclick="addKvRow('targetAliases')">+ 添加别名</button></div>
+              <div id="kv_targetAliases" class="list-col" style="gap:6px"></div>
+            </div>
+            <div class="field-grid">
+              <div class="field"><label>算力守卫路由健康 URL (router_health_url)</label><input id="cgRouterUrl" type="text" class="mono" placeholder="http://127.0.0.1:8390/health" /></div>
+              <div class="field"><label>算力守卫推理指标 URL (inference_metrics_url)</label><input id="cgMetricsUrl" type="text" class="mono" placeholder="http://127.0.0.1:8080/metrics" /></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 14. [server] + 脱敏原始 TOML 审阅器 -->
+        <div class="g-card cfg-card" data-cat="server" data-section="server" style="--card-accent:#60a5fa;--card-accent-2:#a78bfa">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>HTTP 网关服务（[server]）</h3><span class="pill warn">混合：bind/base_path/token 需重启</span></div>
+            <button class="g-btn sm primary" onclick="saveServerCfg()">保存 [server]</button>
+          </div>
+          <div class="card-body list-col" style="gap:10px">
+            <div class="field-grid cols-3">
+              <div class="field"><label>监听地址 (bind · 需重启)</label><input id="svBind" type="text" class="mono" placeholder="0.0.0.0:24600" /></div>
+              <div class="field"><label>挂载前缀 (base_path · 需重启)</label><input id="svBasePath" type="text" class="mono" placeholder="留空表示根路径" /></div>
+              <div class="field">
+                <div class="secret-meta"><label>Auth Token（写保护 · 需重启）</label><span id="st_svTok" class="pill dim">未配置</span></div>
+                <input id="svTok" type="password" autocomplete="new-password" placeholder="留空保持不变" />
+                <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input id="clr_svTok" type="checkbox" /> 清空</label>
+              </div>
+              <div class="field-row"><span class="lbl">启用控制台网页 (console_enabled)</span><label class="sw"><input id="svConsoleOn" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field-row"><span class="lbl">启用遥测接口 (telemetry_enabled)</span><label class="sw"><input id="svTelOn" type="checkbox" /><span class="sw-track"></span></label></div>
+              <div class="field"><label>Hub Webhook 回调 (hub_webhook_url)</label><input id="svHubHook" type="text" class="mono" /></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="g-card cfg-card" data-cat="server" data-section="toml" style="--card-accent:#34d399;--card-accent-2:#a78bfa">
+          <div class="top-accent"></div>
+          <div class="card-hd">
+            <div class="row"><h3>脱敏原始 TOML 审阅</h3><span id="tomlPathPill" class="pill dim">--</span></div>
+            <div class="row">
+              <button class="g-btn sm" onclick="reloadConfigFromDisk()">从磁盘重载</button>
+              <button class="g-btn sm" onclick="loadRawToml()">刷新 TOML</button>
+              <button class="g-btn sm" onclick="copyRawToml()">复制</button>
+              <button class="g-btn sm primary" onclick="downloadRawToml()">下载 .toml</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <div class="mono" style="color:var(--ink-faint);margin-bottom:8px">所有 API Key、Token、Secret 与敏感 MCP 环境变量/请求头均已自动替换为 &lt;REDACTED&gt;，可放心审阅或导出排障。</div>
+            <pre id="rawTomlPre" class="toml-view">点击「刷新 TOML」加载当前生效配置...</pre>
           </div>
         </div>
       </div>
@@ -1322,6 +1775,28 @@ let state = {
   curWsFile: null,
   pendingImages: [],
   qqGroupsDraft: {},
+  a2aPeersDraft: [],
+  mcpServersDraft: [],
+  chipsDraft: {
+    bootstrap_files: [],
+    peer_bot_ids: [],
+    wake_prompt_files: [],
+    expose_agents: [],
+    extra_skill_dirs: [],
+    tools_deny: [],
+    owner_ids: [],
+    extra_denied_paths: [],
+  },
+  kvDraft: {
+    hooksEnv: [],
+    targetAliases: [],
+  },
+  cronEditOriginalName: null,
+  cfgTab: 'all',
+  sseLogs: [],
+  sseFilter: 'all',
+  ssePaused: false,
+  rawTomlText: '',
   roleSim: 'owner_console',
   ruleBucket: 'allow',
   auditFilter: 'all',
@@ -1330,14 +1805,14 @@ let state = {
 };
 
 const VIEW_META = {
-  overview: ['总览与遥测', '512K KV-Cache · 实时遥测 · 跨主机算力调度'],
+  overview: ['总览与遥测', '512K KV-Cache · 系统诊断 Doctor · 实时 SSE 事件流'],
   chat:     ['对话与会话', '多模态原生视觉直通 · 实时思考流 · 角色身份模拟'],
   security: ['权限与审批', 'RBAC 三档分级 · 三档审批闸门 · 污点追踪 · 审计日志'],
   browser:  ['共用浏览器', '实时 CDP Screencast 画面流 · 点击/滚轮/中文直输 · 共享登录态'],
-  cron:     ['定时与心跳', '持久化提醒 · 静态 Cron · 静音心跳与凌晨做梦'],
+  cron:     ['定时与心跳', '持久化提醒 · 静态 Cron 编辑与试跑 · 静音心跳与凌晨做梦'],
   memory:   ['记忆与文档', 'SQLite 记忆清理 · 人格与日记在线热编辑'],
   tools:    ['工具与技能', '工具矩阵热启停 · SKILL.md 渐进加载索引'],
-  settings: ['全量热配置', '全分区原子热写 TOML · 零重启生效 · 凭据只读脱敏'],
+  settings: ['全量热配置', '14 分区可视化配置 · 凭据写保护脱敏 · 原始 TOML 审阅与重载'],
 };
 
 /* ==================== Toast & Theme & Specular Tracking ==================== */
@@ -1449,6 +1924,14 @@ function initStaticDropdowns() {
     { value: 'session_grant_allow', label: '会话规则放行' },
     { value: 'rate_limited', label: '算力限流/让路' },
   ], state.auditFilter, v => { state.auditFilter = v; renderAudits(); });
+  mountDropdown('sseFilterDd', [
+    { value: 'all', label: '全部事件' },
+    { value: 'thinking_delta', label: '思考流' },
+    { value: 'tool_executed', label: '工具调用' },
+    { value: 'turn_finished', label: '轮次完成' },
+    { value: 'heartbeat', label: '心跳' },
+    { value: 'custom', label: '审批/自定义' },
+  ], state.sseFilter, v => { state.sseFilter = v; renderSseLogs(); });
 }
 
 /* ==================== Navigation ==================== */
@@ -1467,7 +1950,7 @@ function switchView(v) {
   else if (v === 'cron') { refreshReminders(); refreshConfig(); }
   else if (v === 'memory') { refreshMemoryStats(); searchMemoryChunks(); refreshWorkspaceFiles(); }
   else if (v === 'tools') { refreshToolsAndSkills(); }
-  else if (v === 'settings') { refreshConfig(); }
+  else if (v === 'settings') { refreshConfig(); loadRawToml(); }
   else if (v === 'chat') { refreshSessions(); refreshSecurity(); }
 }
 
@@ -1496,8 +1979,8 @@ async function refreshAll() {
 async function refreshHealth() {
   try {
     const h = await reqJson('/health');
-    document.getElementById('verPill').textContent = `v${h.version || '0.5.0'}`;
-    document.getElementById('sideAgentMeta').textContent = `${h.agent_id} · v${h.version || '0.5.0'}`;
+    document.getElementById('verPill').textContent = `v${h.version || '0.5.6'}`;
+    document.getElementById('sideAgentMeta').textContent = `${h.agent_id} · v${h.version || '0.5.6'}`;
   } catch {}
 }
 
@@ -1604,14 +2087,207 @@ async function probeCompute() {
   } catch {}
 }
 
+/* ==================== Doctor Diagnostics & Live SSE Logs ==================== */
+async function runDiagnostics() {
+  const btn = document.getElementById('docRunBtn');
+  const sumEl = document.getElementById('docSummary');
+  const grid = document.getElementById('docGrid');
+  if (btn) btn.disabled = true;
+  if (sumEl) { sumEl.textContent = '自检中...'; sumEl.className = 'pill warn'; }
+  try {
+    const d = await reqJson('/api/diagnostics');
+    const s = d.summary || {};
+    if (sumEl) {
+      sumEl.textContent = `正常 ${s.ok ?? 0} · 警告 ${s.warn ?? 0} · 异常 ${s.bad ?? 0} · 跳过 ${s.skipped ?? 0}`;
+      sumEl.className = 'pill ' + ((s.bad || 0) > 0 ? 'bad' : (s.warn || 0) > 0 ? 'warn' : 'ok');
+    }
+    const labelMap = { ok: '正常', warn: '警告', bad: '异常', skipped: '跳过' };
+    if (grid) {
+      grid.innerHTML = (d.checks || []).map(c => `
+        <div class="doc-tile ${esc(c.status)}">
+          <div class="between">
+            <strong style="font-size:12.5px">${esc(c.name)}</strong>
+            <div class="row" style="gap:4px">
+              ${c.latency_ms != null ? `<span class="mono" style="color:var(--ink-faint)">${c.latency_ms}ms</span>` : ''}
+              <span class="pill ${c.status === 'ok' ? 'ok' : c.status === 'warn' ? 'warn' : c.status === 'bad' ? 'bad' : 'dim'}">${labelMap[c.status] || esc(c.status)}</span>
+            </div>
+          </div>
+          <div class="doc-detail mono">${esc(c.detail || '')}</div>
+        </div>`).join('');
+    }
+  } catch (e) {
+    if (sumEl) { sumEl.textContent = '自检失败'; sumEl.className = 'pill bad'; }
+    toast(`系统诊断失败: ${e.message}`, 'bad');
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function pushSseLog(evType, summary) {
+  if (state.ssePaused) return;
+  state.sseLogs.unshift({
+    ts: new Date().toLocaleTimeString('zh-CN', { hour12: false }),
+    type: evType,
+    summary: String(summary || '').slice(0, 220),
+  });
+  if (state.sseLogs.length > 120) state.sseLogs.length = 120;
+  renderSseLogs();
+}
+
+function renderSseLogs() {
+  const el = document.getElementById('ovSseList');
+  if (!el) return;
+  const f = state.sseFilter;
+  const rows = state.sseLogs.filter(x => f === 'all' || x.type === f);
+  const cls = t => t === 'tool_executed' ? 'ok' : t === 'heartbeat' ? 'warn' : t === 'custom' ? 'bad' : 'violet';
+  el.innerHTML = rows.slice(0, 80).map(x => `
+    <div class="item-box" style="padding:7px 10px;gap:3px">
+      <div class="between">
+        <span class="pill ${cls(x.type)}">${esc(x.type)}</span>
+        <span class="mono" style="color:var(--ink-faint)">${esc(x.ts)}</span>
+      </div>
+      <div class="mono" style="color:var(--ink-dim)">${esc(x.summary)}</div>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">暂无匹配的 SSE 事件</div>';
+}
+
+function toggleSsePause() {
+  state.ssePaused = !state.ssePaused;
+  document.getElementById('ssePauseBtn').textContent = state.ssePaused ? '继续' : '暂停';
+}
+
+function clearSseLogs() {
+  state.sseLogs = [];
+  renderSseLogs();
+}
+
+/* ==================== Settings Filter, Reusable Chips / KV / Cmd / Secrets ==================== */
+function setCfgTab(cat) {
+  state.cfgTab = cat;
+  document.querySelectorAll('#cfgSubtabBar .subtab-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.cat === cat);
+  });
+  applyCfgFilter();
+}
+
+function applyCfgFilter() {
+  const q = (document.getElementById('cfgSearch')?.value || '').trim().toLowerCase();
+  const cards = [...document.querySelectorAll('#cfgCardsWrap .cfg-card')];
+  let shown = 0;
+  for (const card of cards) {
+    const catOk = state.cfgTab === 'all' || card.dataset.cat === state.cfgTab;
+    const text = (card.dataset.section || '') + ' ' + (card.textContent || '');
+    const qOk = !q || text.toLowerCase().includes(q);
+    const vis = catOk && qOk;
+    card.classList.toggle('hidden-by-filter', !vis);
+    if (vis) shown++;
+  }
+  const pill = document.getElementById('cfgMatchPill');
+  if (pill) pill.textContent = `${shown} / ${cards.length} 分区`;
+}
+
+function setSecretMeta(id, configured) {
+  const el = document.getElementById(`st_${id}`);
+  if (el) {
+    el.textContent = configured ? '已配置 ✓' : '未配置';
+    el.className = `pill ${configured ? 'ok' : 'dim'}`;
+  }
+  const inp = document.getElementById(id);
+  if (inp) inp.value = '';
+  const clr = document.getElementById(`clr_${id}`);
+  if (clr) clr.checked = false;
+}
+
+function renderChipList(key) {
+  const el = document.getElementById(`chips_${key}`);
+  if (!el) return;
+  const arr = state.chipsDraft[key] || [];
+  el.innerHTML = arr.map((v, i) => `
+    <span class="chip">
+      <span class="mono">${esc(v)}</span>
+      <button type="button" onclick="removeChip('${key}', ${i})">×</button>
+    </span>`).join('') || '<span class="mono" style="color:var(--ink-faint)">空</span>';
+}
+
+function addChip(key) {
+  const inp = document.getElementById(`chipAdd_${key}`);
+  if (!inp) return;
+  const val = inp.value.trim();
+  if (!val) return;
+  state.chipsDraft[key] ||= [];
+  if (!state.chipsDraft[key].includes(val)) state.chipsDraft[key].push(val);
+  inp.value = '';
+  renderChipList(key);
+}
+
+function removeChip(key, idx) {
+  if (!state.chipsDraft[key]) return;
+  state.chipsDraft[key].splice(idx, 1);
+  renderChipList(key);
+}
+
+function mapToPairs(obj) {
+  return Object.entries(obj || {}).map(([k, v]) => ({ k, v: String(v ?? '') }));
+}
+function pairsToMap(pairs) {
+  const out = {};
+  for (const p of (pairs || [])) {
+    const k = String(p.k || '').trim();
+    if (k) out[k] = String(p.v ?? '');
+  }
+  return out;
+}
+
+function renderKvList(key) {
+  const el = document.getElementById(`kv_${key}`);
+  if (!el) return;
+  const pairs = state.kvDraft[key] || [];
+  el.innerHTML = pairs.map((p, i) => `
+    <div class="kv-row">
+      <input type="text" class="mono" placeholder="KEY" value="${esc(p.k)}" oninput="state.kvDraft['${key}'][${i}].k = this.value" />
+      <input type="text" class="mono" placeholder="VALUE" value="${esc(p.v)}" oninput="state.kvDraft['${key}'][${i}].v = this.value" />
+      <button type="button" class="g-btn sm danger" onclick="removeKvRow('${key}', ${i})">删</button>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">暂无键值对</div>';
+}
+
+function addKvRow(key) {
+  state.kvDraft[key] ||= [];
+  state.kvDraft[key].push({ k: '', v: '' });
+  renderKvList(key);
+}
+
+function removeKvRow(key, idx) {
+  state.kvDraft[key].splice(idx, 1);
+  renderKvList(key);
+}
+
+function fmtCmd(arr) {
+  if (!Array.isArray(arr) || !arr.length) return '';
+  return arr.join('\n');
+}
+
+function parseCmd(raw) {
+  const t = String(raw || '').trim();
+  if (!t) return [];
+  if (t.startsWith('[')) {
+    const parsed = JSON.parse(t);
+    if (!Array.isArray(parsed)) throw new Error('命令 JSON 必须是字符串数组');
+    return parsed.map(x => String(x).trim()).filter(Boolean);
+  }
+  return t.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+}
+
 /* ==================== Full Config Hydration & Hot Save ==================== */
 async function refreshConfig() {
   try {
     const c = await reqJson('/api/config');
     state.config = c;
     state.ownerId = (c.security?.owner_ids || [])[0] || '';
+    if (c.meta?.config_path) {
+      const pEl = document.getElementById('tomlPathPill');
+      if (pEl) pEl.textContent = c.meta.config_path;
+    }
 
-    // Security switches & compute guard
+    // Security switches & compute guard (in Security view)
     const s = c.security || {};
     document.getElementById('secApproval').checked = !!s.approval_enabled;
     document.getElementById('secTaint').checked = !!s.taint_escalation;
@@ -1636,19 +2312,38 @@ async function refreshConfig() {
     document.getElementById('cgGuIdleB').value = cg.guest_idle_burst ?? 2;
     document.getElementById('cgGuIdleR').value = cg.guest_idle_refill_secs ?? 300;
 
-    // Hooks & Cron
-    const hk = c.hooks || {};
-    document.getElementById('hkHbOn').checked = !!hk.heartbeat_enabled;
-    document.getElementById('hkHbInt').value = hk.heartbeat_interval_secs ?? 990;
-    document.getElementById('hkHbJit').value = hk.heartbeat_jitter_secs ?? 510;
-    document.getElementById('hkWakeTarget').value = hk.wake_target_session || '';
-    document.getElementById('hkDreamOn').checked = !!hk.dream_enabled;
-    document.getElementById('hkDreamH').value = hk.dream_hour ?? 3;
-    document.getElementById('hkDreamM').value = hk.dream_minute ?? 0;
-    document.getElementById('hkDreamGit').checked = !!hk.dream_git_snapshot;
-    renderCronList(c.cron || []);
+    // 1. [agent]
+    const ag = c.agent || {};
+    document.getElementById('aId').value = ag.id || '';
+    document.getElementById('aWorkspace').value = ag.workspace || '';
+    document.getElementById('aDataDir').value = ag.data_dir || '';
+    document.getElementById('aName').value = ag.name || '';
+    document.getElementById('aTimezone').value = ag.timezone || '+08:00';
+    document.getElementById('aMaxSteps').value = ag.max_tool_steps ?? 16;
+    document.getElementById('aMaxCtx').value = ag.max_context_tokens ?? 480000;
+    document.getElementById('aCompactTrig').value = ag.compact_trigger_tokens ?? 380000;
+    document.getElementById('aKeepRecent').value = ag.keep_recent_messages ?? 24;
+    document.getElementById('aBootMax').value = ag.bootstrap_max_chars ?? 45000;
+    state.chipsDraft.bootstrap_files = [...(ag.bootstrap_files || [])];
+    renderChipList('bootstrap_files');
 
-    // Companion
+    // 2. [llm]
+    const ll = c.llm || {};
+    document.getElementById('lBaseUrl').value = ll.base_url || '';
+    document.getElementById('lModel').value = ll.model || '';
+    document.getElementById('lApiKeyEnv').value = ll.api_key_env || '';
+    setSecretMeta('lApiKey', !!ll.has_api_key);
+    document.getElementById('lFbUrl').value = ll.fallback_base_url || '';
+    document.getElementById('lFbModel').value = ll.fallback_model || '';
+    setSecretMeta('lFbKey', !!ll.has_fallback_api_key);
+    document.getElementById('lMaxTok').value = ll.max_tokens ?? 8192;
+    document.getElementById('lTemp').value = ll.temperature ?? '';
+    document.getElementById('lTimeout').value = ll.timeout_secs ?? 300;
+    document.getElementById('lVisEdge').value = ll.vision_max_edge ?? 1568;
+    document.getElementById('lVisQual').value = ll.vision_jpeg_quality ?? 85;
+    document.getElementById('lExtraBody').value = JSON.stringify(ll.extra_body || {}, null, 2);
+
+    // 3. [companion]
     const cp = c.companion || {};
     document.getElementById('cDeb').value = cp.debounce_ms ?? 6000;
     document.getElementById('cDebMax').value = cp.debounce_max_ms ?? 30000;
@@ -1663,73 +2358,252 @@ async function refreshConfig() {
     document.getElementById('cStreamBub').checked = !!cp.stream_bubbles;
     document.getElementById('cTtsTag').checked = !!cp.tts_auto_tagged;
     document.getElementById('cIdleOn').checked = !!cp.idle_consolidate_enabled;
+    state.chipsDraft.peer_bot_ids = [...(cp.peer_bot_ids || [])];
+    renderChipList('peer_bot_ids');
 
-    // Agent / LLM / Multimodal
-    const ag = c.agent || {}, ll = c.llm || {}, mm = c.multimodal || {};
-    document.getElementById('mAgentName').value = ag.name || '';
-    document.getElementById('mLlmModel').value = ll.model || '';
-    document.getElementById('mMaxTok').value = ll.max_tokens ?? 8192;
-    document.getElementById('mTemp').value = ll.temperature ?? '';
-    document.getElementById('mMaxSteps').value = ag.max_tool_steps ?? 16;
-    document.getElementById('mTimeout').value = ll.timeout_secs ?? 300;
-    document.getElementById('mCompactTrig').value = ag.compact_trigger_tokens ?? 380000;
-    document.getElementById('mKeepRecent').value = ag.keep_recent_messages ?? 24;
-    document.getElementById('mVisEdge').value = ll.vision_max_edge ?? 1568;
-    document.getElementById('mVisQual').value = ll.vision_jpeg_quality ?? 85;
-    document.getElementById('mTtsVoice').value = mm.breeze_voice || '';
-    document.getElementById('mAsrModel').value = mm.asr_model || '';
-    document.getElementById('mReadonlyEndpoints').textContent =
-      `LLM: ${ll.base_url} (Key:${ll.has_api_key?'已配置':'未设'}) | TTS: ${mm.breeze_url||'-'} | ASR: ${mm.asr_url||'-'} | Comfy: ${mm.comfy_url||'-'}`;
+    // 4. [hooks] & Cron quick panel
+    const hk = c.hooks || {};
+    document.getElementById('hkHbOn').checked = !!hk.heartbeat_enabled;
+    document.getElementById('hkHbInt').value = hk.heartbeat_interval_secs ?? 990;
+    document.getElementById('hkHbJit').value = hk.heartbeat_jitter_secs ?? 510;
+    document.getElementById('hkWakeTarget').value = hk.wake_target_session || '';
+    document.getElementById('hkDreamOn').checked = !!hk.dream_enabled;
+    document.getElementById('hkDreamH').value = hk.dream_hour ?? 3;
+    document.getElementById('hkDreamM').value = hk.dream_minute ?? 0;
+    document.getElementById('hkDreamGit').checked = !!hk.dream_git_snapshot;
+    renderCronList(c.cron || []);
 
-    // Memory & Web
-    const me = c.memory || {}, wb = c.web || {};
-    document.getElementById('mwAutoRecall').checked = !!me.auto_recall;
-    document.getElementById('mwEmbBg').checked = !!me.embedding_bg_enabled;
-    document.getElementById('mwCand').value = me.recall_candidates ?? 20;
-    document.getElementById('mwTopK').value = me.recall_top_k ?? 4;
-    document.getElementById('mwMinChars').value = me.recall_min_query_chars ?? 4;
-    document.getElementById('mwRrMin').value = me.rerank_min_score ?? -1.0;
-    document.getElementById('mwEmbBatch').value = me.embedding_bg_batch_size ?? 16;
-    document.getElementById('mwRrTimeout').value = me.rerank_timeout_secs ?? 8;
-    document.getElementById('mwWebOn').checked = !!wb.enabled;
-    document.getElementById('mwJina').checked = !!wb.jina_reader_enabled;
-    document.getElementById('mwWebTimeout').value = wb.timeout_secs ?? 20;
-    document.getElementById('mwWebChars').value = wb.max_fetch_chars ?? 12000;
+    document.getElementById('fhHbOn').checked = !!hk.heartbeat_enabled;
+    document.getElementById('fhDreamOn').checked = !!hk.dream_enabled;
+    document.getElementById('fhDreamGit').checked = !!hk.dream_git_snapshot;
+    document.getElementById('fhTimeout').value = hk.timeout_secs ?? 15;
+    document.getElementById('fhHbInt').value = hk.heartbeat_interval_secs ?? 990;
+    document.getElementById('fhHbJit').value = hk.heartbeat_jitter_secs ?? 510;
+    document.getElementById('fhDreamH').value = hk.dream_hour ?? 3;
+    document.getElementById('fhDreamM').value = hk.dream_minute ?? 0;
+    document.getElementById('fhWakeTarget').value = hk.wake_target_session || '';
+    document.getElementById('fhTickCmd').value = fmtCmd(hk.heartbeat_tick_cmd);
+    document.getElementById('fhWakeCmd').value = fmtCmd(hk.wake_check_cmd);
+    document.getElementById('fhBeforeCmd').value = fmtCmd(hk.before_prompt_cmd);
+    document.getElementById('fhAfterCmd').value = fmtCmd(hk.after_turn_cmd);
+    document.getElementById('fhIdleCmd').value = fmtCmd(hk.idle_state_cmd);
+    document.getElementById('fhDreamPrompt').value = hk.dream_prompt || '';
+    state.chipsDraft.wake_prompt_files = [...(hk.wake_prompt_files || [])];
+    renderChipList('wake_prompt_files');
+    state.kvDraft.hooksEnv = mapToPairs(hk.env);
+    renderKvList('hooksEnv');
 
-    // Channels
-    const qq = c.channels?.qqbot || {}, a2a = c.channels?.a2a || {};
+    // 5. [multimodal]
+    const mm = c.multimodal || {};
+    document.getElementById('mmTtsUrl').value = mm.breeze_url || '';
+    document.getElementById('mmTtsModel').value = mm.breeze_model || '';
+    document.getElementById('mmTtsVoice').value = mm.breeze_voice || '';
+    document.getElementById('mmTtsFmt').value = mm.breeze_format || '';
+    setSecretMeta('mmTtsKey', !!mm.has_breeze_key);
+    document.getElementById('mmComfyUrl').value = mm.comfy_url || '';
+    document.getElementById('mmAsrUrl').value = mm.asr_url || '';
+    document.getElementById('mmAsrModel').value = mm.asr_model || '';
+    document.getElementById('mmAsrKeyFile').value = mm.asr_api_key_file || '';
+    setSecretMeta('mmAsrKey', !!mm.has_asr_key);
+    document.getElementById('mmVlUrl').value = mm.vl4b_url || '';
+    document.getElementById('mmVlModel').value = mm.vl4b_model || '';
+
+    // 6. [memory]
+    const me = c.memory || {};
+    document.getElementById('meAutoRecall').checked = !!me.auto_recall;
+    document.getElementById('meEmbBg').checked = !!me.embedding_bg_enabled;
+    document.getElementById('meCand').value = me.recall_candidates ?? 20;
+    document.getElementById('meTopK').value = me.recall_top_k ?? 4;
+    document.getElementById('meMinChars').value = me.recall_min_query_chars ?? 4;
+    document.getElementById('meEmbBatch').value = me.embedding_bg_batch_size ?? 16;
+    document.getElementById('meRrUrl').value = me.rerank_url || '';
+    document.getElementById('meRrModel').value = me.rerank_model || '';
+    document.getElementById('meRrMin').value = me.rerank_min_score ?? -1.0;
+    document.getElementById('meRrTimeout').value = me.rerank_timeout_secs ?? 8;
+    setSecretMeta('meRrKey', !!me.has_rerank_key);
+    document.getElementById('meEmbUrl').value = me.embedding_url || '';
+    document.getElementById('meEmbModel').value = me.embedding_model || '';
+    document.getElementById('meEmbTimeout').value = me.embedding_timeout_secs ?? 10;
+    setSecretMeta('meEmbKey', !!me.has_embedding_key);
+
+    // 7. [channels.qqbot]
+    const qq = c.channels?.qqbot || {};
+    document.getElementById('qqEnabled').checked = !!qq.enabled;
+    document.getElementById('qqSandbox').checked = !!qq.sandbox;
+    document.getElementById('qqAppId').value = qq.app_id || '';
+    setSecretMeta('qqSecret', !!qq.has_secret);
+    document.getElementById('qqIntents').value = qq.intents ?? 33554432;
     state.qqDmPolicy = qq.dm_policy || 'allowlist';
     mountDropdown('qqDmPolicyDd', [
       { value: 'allowlist', label: 'allowlist（仅白名单私聊）' },
       { value: 'open',      label: 'open（开放私聊）' },
     ], state.qqDmPolicy, v => { state.qqDmPolicy = v; });
-    document.getElementById('chMaxAttMb').value = Math.round((qq.max_attachment_bytes || 52428800) / (1024*1024));
-    document.getElementById('chAllowFrom').value = (qq.allow_from || []).join(', ');
-    document.getElementById('chReqAt').checked = !!qq.require_mention_in_group;
-    document.getElementById('chMd').checked = !!qq.markdown_support;
-    document.getElementById('chA2aRate').value = a2a.rate_limit_per_minute ?? 60;
-    document.getElementById('chA2aTurns').value = a2a.max_auto_turns ?? 6;
+    document.getElementById('qqMaxAttMb').value = Math.round((qq.max_attachment_bytes || 52428800) / (1024*1024));
+    document.getElementById('qqAllowFrom').value = (qq.allow_from || []).join(', ');
+    document.getElementById('qqReqAt').checked = !!qq.require_mention_in_group;
+    document.getElementById('qqMd').checked = !!qq.markdown_support;
     state.qqGroupsDraft = JSON.parse(JSON.stringify(qq.groups || {}));
     renderQqGroups();
 
-    // Shared Browser
+    // 8. [channels.a2a]
+    const a2a = c.channels?.a2a || {};
+    document.getElementById('a2aEnabled').checked = !!a2a.enabled;
+    document.getElementById('a2aRate').value = a2a.rate_limit_per_minute ?? 60;
+    document.getElementById('a2aTurns').value = a2a.max_auto_turns ?? 6;
+    document.getElementById('a2aTimeout').value = a2a.reply_timeout_ms ?? 240000;
+    document.getElementById('a2aAdvUrl').value = a2a.advertised_url || '';
+    state.chipsDraft.expose_agents = [...(a2a.expose_agents || [])];
+    renderChipList('expose_agents');
+    state.a2aPeersDraft = (a2a.peers || []).map(p => ({
+      name: p.name || '',
+      url: p.url || '',
+      has_token: !!p.has_token,
+      has_outbound_token: !!p.has_outbound_token,
+      token: '',
+      outbound_token: '',
+      clear_outbound_token: false,
+      isNew: false,
+    }));
+    renderA2aPeers();
+
+    // 9. [tools]
+    const tl = c.tools || {};
+    document.getElementById('tShellOn').checked = !!tl.shell_enabled;
+    document.getElementById('tShellTimeout').value = tl.shell_timeout_secs ?? 45;
+    document.getElementById('tShellMaxOut').value = tl.shell_max_output_bytes ?? 32768;
+    state.chipsDraft.extra_skill_dirs = [...(tl.extra_skill_dirs || [])];
+    renderChipList('extra_skill_dirs');
+    state.chipsDraft.tools_deny = [...(tl.deny || [])];
+    renderChipList('tools_deny');
+
+    // 10. [[mcp.servers]]
+    state.mcpServersDraft = (c.mcp?.servers || []).map(sv => ({
+      name: sv.name || '',
+      transport: sv.transport || 'stdio',
+      enabled: sv.enabled !== false,
+      command: sv.command || '',
+      argsText: fmtCmd(sv.args),
+      url: sv.url || '',
+      envPairs: mapToPairs(sv.env),
+      headerPairs: mapToPairs(sv.headers),
+      registered_tools_count: sv.registered_tools_count ?? 0,
+      isNew: false,
+    }));
+    renderMcpServers();
+
+    // 11. [web]
+    const wb = c.web || {};
+    document.getElementById('wEnabled').checked = !!wb.enabled;
+    document.getElementById('wJina').checked = !!wb.jina_reader_enabled;
+    document.getElementById('wTimeout').value = wb.timeout_secs ?? 20;
+    document.getElementById('wMaxChars').value = wb.max_fetch_chars ?? 12000;
+    document.getElementById('wProxy').value = wb.proxy_url || '';
+    document.getElementById('wSearxUrl').value = wb.searxng_url || '';
+    document.getElementById('wSearxTokFile').value = wb.searxng_token_file || '';
+    setSecretMeta('wSearxTok', !!wb.has_searxng_token);
+    document.getElementById('wDsUrl').value = wb.deepseek_search_url || '';
+    document.getElementById('wDsModel').value = wb.deepseek_search_model || '';
+    document.getElementById('wDsKeyFile').value = wb.deepseek_search_api_key_file || '';
+    setSecretMeta('wDsKey', !!wb.has_deepseek_key);
+    document.getElementById('wBrowserCmd').value = fmtCmd(wb.browser_fetch_cmd);
+
+    // 12. [browser]
     const br = c.browser || {};
     document.getElementById('brEnabled').checked = !!br.enabled;
     document.getElementById('brCdpUrl').value = br.cdp_url || 'http://127.0.0.1:9222';
     document.getElementById('brQuality').value = br.quality ?? 75;
     document.getElementById('brWidth').value = br.viewport_width ?? 1280;
     document.getElementById('brHeight').value = br.viewport_height ?? 800;
+
+    // 13. [security] advanced
+    document.getElementById('secMasterOn').checked = s.enabled !== false;
+    document.getElementById('secAllowEmptyOwner').checked = false;
+    state.chipsDraft.owner_ids = [...(s.owner_ids || [])];
+    renderChipList('owner_ids');
+    state.chipsDraft.extra_denied_paths = [...(s.extra_denied_paths || [])];
+    renderChipList('extra_denied_paths');
+    state.kvDraft.targetAliases = mapToPairs(s.target_aliases);
+    renderKvList('targetAliases');
+    document.getElementById('cgRouterUrl').value = cg.router_health_url || '';
+    document.getElementById('cgMetricsUrl').value = cg.inference_metrics_url || '';
+
+    // 14. [server]
+    const sv = c.server || {};
+    document.getElementById('svBind').value = sv.bind || '0.0.0.0:24600';
+    document.getElementById('svBasePath').value = sv.base_path || '';
+    setSecretMeta('svTok', !!sv.has_auth_token);
+    document.getElementById('svConsoleOn').checked = sv.console_enabled !== false;
+    document.getElementById('svTelOn').checked = sv.telemetry_enabled !== false;
+    document.getElementById('svHubHook').value = sv.hub_webhook_url || '';
+
+    applyCfgFilter();
   } catch (e) { console.error(e); }
 }
 
 async function patchConfig(body, msg = '配置已热保存生效') {
   try {
-    await reqJson('/api/config', {
+    const res = await reqJson('/api/config', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body)
     });
-    toast(msg);
+    if (res.restart_required && (res.restart_fields || []).length) {
+      document.getElementById('restartFieldsText').textContent = res.restart_fields.join(', ');
+      document.getElementById('restartBanner').classList.add('show');
+      toast(`${msg}（部分字段需重启生效）`);
+    } else {
+      toast(msg);
+    }
     await refreshConfig();
+    if (state.view === 'settings') loadRawToml();
   } catch (e) { toast(`保存失败: ${e.message}`, 'bad'); }
+}
+
+function saveAgentCfg() {
+  patchConfig({
+    agent: {
+      name: document.getElementById('aName').value.trim(),
+      timezone: document.getElementById('aTimezone').value.trim(),
+      max_tool_steps: Number(document.getElementById('aMaxSteps').value),
+      max_context_tokens: Number(document.getElementById('aMaxCtx').value),
+      compact_trigger_tokens: Number(document.getElementById('aCompactTrig').value),
+      keep_recent_messages: Number(document.getElementById('aKeepRecent').value),
+      bootstrap_max_chars: Number(document.getElementById('aBootMax').value),
+      bootstrap_files: state.chipsDraft.bootstrap_files,
+    }
+  }, '[agent] 配置已热保存');
+}
+
+function saveLlmCfg() {
+  let extraBody;
+  try {
+    const raw = document.getElementById('lExtraBody').value.trim();
+    extraBody = raw ? JSON.parse(raw) : {};
+    if (!extraBody || typeof extraBody !== 'object' || Array.isArray(extraBody)) {
+      throw new Error('extra_body 必须是 JSON 对象');
+    }
+  } catch (e) {
+    return toast(`extra_body 格式错误: ${e.message}`, 'bad');
+  }
+  const tempRaw = document.getElementById('lTemp').value.trim();
+  const body = {
+    base_url: document.getElementById('lBaseUrl').value.trim(),
+    model: document.getElementById('lModel').value.trim(),
+    api_key_env: document.getElementById('lApiKeyEnv').value.trim(),
+    fallback_base_url: document.getElementById('lFbUrl').value.trim(),
+    fallback_model: document.getElementById('lFbModel').value.trim(),
+    max_tokens: Number(document.getElementById('lMaxTok').value),
+    timeout_secs: Number(document.getElementById('lTimeout').value),
+    temperature: tempRaw === '' ? null : Number(tempRaw),
+    vision_max_edge: Number(document.getElementById('lVisEdge').value),
+    vision_jpeg_quality: Number(document.getElementById('lVisQual').value),
+    extra_body: extraBody,
+  };
+  const ak = document.getElementById('lApiKey').value.trim();
+  if (document.getElementById('clr_lApiKey').checked) body.clear_api_key = true;
+  else if (ak) body.api_key = ak;
+  const fk = document.getElementById('lFbKey').value.trim();
+  if (document.getElementById('clr_lFbKey').checked) body.clear_fallback_api_key = true;
+  else if (fk) body.fallback_api_key = fk;
+  patchConfig({ llm: body }, '[llm] 模型路由与参数已热保存');
 }
 
 function saveSecurityCore() {
@@ -1748,6 +2622,22 @@ function saveSecurityCore() {
       allowed_send_targets: targets,
     }
   }, '安全总控参数已热生效');
+}
+
+function saveSecurityAdvCfg() {
+  patchConfig({
+    security: {
+      enabled: document.getElementById('secMasterOn').checked,
+      owner_ids: state.chipsDraft.owner_ids,
+      allow_empty_owner_ids: document.getElementById('secAllowEmptyOwner').checked,
+      extra_denied_paths: state.chipsDraft.extra_denied_paths,
+      target_aliases: pairsToMap(state.kvDraft.targetAliases),
+      compute_guard: {
+        router_health_url: document.getElementById('cgRouterUrl').value.trim(),
+        inference_metrics_url: document.getElementById('cgMetricsUrl').value.trim(),
+      }
+    }
+  }, '[security] 进阶安全与别名已热生效');
 }
 
 function saveComputeGuard() {
@@ -1783,6 +2673,38 @@ function saveHooksConfig() {
   }, '心跳与做梦调度参数已热保存');
 }
 
+function saveFullHooksCfg() {
+  let tickCmd, wakeCmd, beforeCmd, afterCmd, idleCmd;
+  try {
+    tickCmd = parseCmd(document.getElementById('fhTickCmd').value);
+    wakeCmd = parseCmd(document.getElementById('fhWakeCmd').value);
+    beforeCmd = parseCmd(document.getElementById('fhBeforeCmd').value);
+    afterCmd = parseCmd(document.getElementById('fhAfterCmd').value);
+    idleCmd = parseCmd(document.getElementById('fhIdleCmd').value);
+  } catch (e) { return toast(`命令参数格式错误: ${e.message}`, 'bad'); }
+  patchConfig({
+    hooks: {
+      heartbeat_enabled: document.getElementById('fhHbOn').checked,
+      dream_enabled: document.getElementById('fhDreamOn').checked,
+      dream_git_snapshot: document.getElementById('fhDreamGit').checked,
+      timeout_secs: Number(document.getElementById('fhTimeout').value),
+      heartbeat_interval_secs: Number(document.getElementById('fhHbInt').value),
+      heartbeat_jitter_secs: Number(document.getElementById('fhHbJit').value),
+      dream_hour: Number(document.getElementById('fhDreamH').value),
+      dream_minute: Number(document.getElementById('fhDreamM').value),
+      wake_target_session: document.getElementById('fhWakeTarget').value.trim(),
+      heartbeat_tick_cmd: tickCmd,
+      wake_check_cmd: wakeCmd,
+      before_prompt_cmd: beforeCmd,
+      after_turn_cmd: afterCmd,
+      idle_state_cmd: idleCmd,
+      dream_prompt: document.getElementById('fhDreamPrompt').value,
+      wake_prompt_files: state.chipsDraft.wake_prompt_files,
+      env: pairsToMap(state.kvDraft.hooksEnv),
+    }
+  }, '[hooks] 生命周期钩子与环境变量已热保存');
+}
+
 function saveCompanionCfg() {
   patchConfig({
     companion: {
@@ -1799,53 +2721,108 @@ function saveCompanionCfg() {
       stream_bubbles: document.getElementById('cStreamBub').checked,
       tts_auto_tagged: document.getElementById('cTtsTag').checked,
       idle_consolidate_enabled: document.getElementById('cIdleOn').checked,
+      peer_bot_ids: state.chipsDraft.peer_bot_ids,
     }
-  }, '陪伴与节奏参数已热生效');
+  }, '[companion] 陪伴与节奏参数已热生效');
 }
 
-function saveModelCfg() {
-  const tempRaw = document.getElementById('mTemp').value.trim();
-  patchConfig({
-    agent: {
-      name: document.getElementById('mAgentName').value.trim(),
-      max_tool_steps: Number(document.getElementById('mMaxSteps').value),
-      compact_trigger_tokens: Number(document.getElementById('mCompactTrig').value),
-      keep_recent_messages: Number(document.getElementById('mKeepRecent').value),
-    },
-    llm: {
-      model: document.getElementById('mLlmModel').value.trim(),
-      max_tokens: Number(document.getElementById('mMaxTok').value),
-      timeout_secs: Number(document.getElementById('mTimeout').value),
-      temperature: tempRaw === '' ? null : Number(tempRaw),
-      vision_max_edge: Number(document.getElementById('mVisEdge').value),
-      vision_jpeg_quality: Number(document.getElementById('mVisQual').value),
-    },
-    multimodal: {
-      breeze_voice: document.getElementById('mTtsVoice').value.trim(),
-      asr_model: document.getElementById('mAsrModel').value.trim(),
-    }
-  }, '模型与多模态配置已热保存');
+function saveMultimodalCfg() {
+  const mm = {
+    breeze_url: document.getElementById('mmTtsUrl').value.trim(),
+    breeze_model: document.getElementById('mmTtsModel').value.trim(),
+    breeze_voice: document.getElementById('mmTtsVoice').value.trim(),
+    breeze_format: document.getElementById('mmTtsFmt').value.trim(),
+    comfy_url: document.getElementById('mmComfyUrl').value.trim(),
+    asr_url: document.getElementById('mmAsrUrl').value.trim(),
+    asr_model: document.getElementById('mmAsrModel').value.trim(),
+    asr_api_key_file: document.getElementById('mmAsrKeyFile').value.trim(),
+    vl4b_url: document.getElementById('mmVlUrl').value.trim(),
+    vl4b_model: document.getElementById('mmVlModel').value.trim(),
+  };
+  const tk = document.getElementById('mmTtsKey').value.trim();
+  if (document.getElementById('clr_mmTtsKey').checked) mm.clear_breeze_api_key = true;
+  else if (tk) mm.breeze_api_key = tk;
+  const ak = document.getElementById('mmAsrKey').value.trim();
+  if (document.getElementById('clr_mmAsrKey').checked) mm.clear_asr_api_key = true;
+  else if (ak) mm.asr_api_key = ak;
+  patchConfig({ multimodal: mm }, '[multimodal] 多模态配置已热保存');
 }
 
-function saveMemoryWebCfg() {
+function saveMemoryCfg() {
+  const mem = {
+    auto_recall: document.getElementById('meAutoRecall').checked,
+    embedding_bg_enabled: document.getElementById('meEmbBg').checked,
+    recall_candidates: Number(document.getElementById('meCand').value),
+    recall_top_k: Number(document.getElementById('meTopK').value),
+    recall_min_query_chars: Number(document.getElementById('meMinChars').value),
+    embedding_bg_batch_size: Number(document.getElementById('meEmbBatch').value),
+    rerank_url: document.getElementById('meRrUrl').value.trim(),
+    rerank_model: document.getElementById('meRrModel').value.trim(),
+    rerank_min_score: Number(document.getElementById('meRrMin').value),
+    rerank_timeout_secs: Number(document.getElementById('meRrTimeout').value),
+    embedding_url: document.getElementById('meEmbUrl').value.trim(),
+    embedding_model: document.getElementById('meEmbModel').value.trim(),
+    embedding_timeout_secs: Number(document.getElementById('meEmbTimeout').value),
+  };
+  const rk = document.getElementById('meRrKey').value.trim();
+  if (document.getElementById('clr_meRrKey').checked) mem.clear_rerank_api_key = true;
+  else if (rk) mem.rerank_api_key = rk;
+  const ek = document.getElementById('meEmbKey').value.trim();
+  if (document.getElementById('clr_meEmbKey').checked) mem.clear_embedding_api_key = true;
+  else if (ek) mem.embedding_api_key = ek;
+  patchConfig({ memory: mem }, '[memory] 记忆召回与向量配置已热保存');
+}
+
+function saveToolsCfg() {
   patchConfig({
-    memory: {
-      auto_recall: document.getElementById('mwAutoRecall').checked,
-      embedding_bg_enabled: document.getElementById('mwEmbBg').checked,
-      recall_candidates: Number(document.getElementById('mwCand').value),
-      recall_top_k: Number(document.getElementById('mwTopK').value),
-      recall_min_query_chars: Number(document.getElementById('mwMinChars').value),
-      rerank_min_score: Number(document.getElementById('mwRrMin').value),
-      embedding_bg_batch_size: Number(document.getElementById('mwEmbBatch').value),
-      rerank_timeout_secs: Number(document.getElementById('mwRrTimeout').value),
-    },
-    web: {
-      enabled: document.getElementById('mwWebOn').checked,
-      jina_reader_enabled: document.getElementById('mwJina').checked,
-      timeout_secs: Number(document.getElementById('mwWebTimeout').value),
-      max_fetch_chars: Number(document.getElementById('mwWebChars').value),
+    tools: {
+      shell_enabled: document.getElementById('tShellOn').checked,
+      shell_timeout_secs: Number(document.getElementById('tShellTimeout').value),
+      shell_max_output_bytes: Number(document.getElementById('tShellMaxOut').value),
+      extra_skill_dirs: state.chipsDraft.extra_skill_dirs,
+      deny: state.chipsDraft.tools_deny,
     }
-  }, '记忆检索与联网参数已热生效');
+  }, '[tools] 工具与技能目录已热生效');
+}
+
+function saveWebCfg() {
+  let browserCmd;
+  try { browserCmd = parseCmd(document.getElementById('wBrowserCmd').value); }
+  catch (e) { return toast(`browser_fetch_cmd 格式错误: ${e.message}`, 'bad'); }
+  const wb = {
+    enabled: document.getElementById('wEnabled').checked,
+    jina_reader_enabled: document.getElementById('wJina').checked,
+    timeout_secs: Number(document.getElementById('wTimeout').value),
+    max_fetch_chars: Number(document.getElementById('wMaxChars').value),
+    proxy_url: document.getElementById('wProxy').value.trim(),
+    searxng_url: document.getElementById('wSearxUrl').value.trim(),
+    searxng_token_file: document.getElementById('wSearxTokFile').value.trim(),
+    deepseek_search_url: document.getElementById('wDsUrl').value.trim(),
+    deepseek_search_model: document.getElementById('wDsModel').value.trim(),
+    deepseek_search_api_key_file: document.getElementById('wDsKeyFile').value.trim(),
+    browser_fetch_cmd: browserCmd,
+  };
+  const st = document.getElementById('wSearxTok').value.trim();
+  if (document.getElementById('clr_wSearxTok').checked) wb.clear_searxng_token = true;
+  else if (st) wb.searxng_token = st;
+  const dk = document.getElementById('wDsKey').value.trim();
+  if (document.getElementById('clr_wDsKey').checked) wb.clear_deepseek_search_api_key = true;
+  else if (dk) wb.deepseek_search_api_key = dk;
+  patchConfig({ web: wb }, '[web] 联网搜索与抓取配置已热保存');
+}
+
+function saveServerCfg() {
+  const sv = {
+    bind: document.getElementById('svBind').value.trim(),
+    base_path: document.getElementById('svBasePath').value.trim(),
+    console_enabled: document.getElementById('svConsoleOn').checked,
+    telemetry_enabled: document.getElementById('svTelOn').checked,
+    hub_webhook_url: document.getElementById('svHubHook').value.trim(),
+  };
+  const tok = document.getElementById('svTok').value.trim();
+  if (document.getElementById('clr_svTok').checked) sv.clear_auth_token = true;
+  else if (tok) sv.auth_token = tok;
+  patchConfig({ server: sv }, '[server] 服务参数已保存');
 }
 
 function renderQqGroups() {
@@ -1855,9 +2832,9 @@ function renderQqGroups() {
       <div><strong>${esc(g.name || '未命名群')}</strong> <span class="mono" style="color:var(--ink-faint)">${esc(gid)}</span></div>
       <div class="row">
         <label style="font-size:11.5px;color:var(--ink-dim);display:flex;align-items:center;gap:4px">
-          <input type="checkbox" ${g.require_mention ? 'checked' : ''} onchange="state.qqGroupsDraft['${esc(gid)}'].require_mention = this.checked" /> 需@触发
+          <input type="checkbox" ${g.require_mention ? 'checked' : ''} onchange="state.qqGroupsDraft[this.dataset.gid].require_mention = this.checked" data-gid="${esc(gid)}" /> 需@触发
         </label>
-        <button class="g-btn sm danger" onclick="delete state.qqGroupsDraft['${esc(gid)}']; renderQqGroups()">删</button>
+        <button class="g-btn sm danger" data-gid="${esc(gid)}" onclick="delete state.qqGroupsDraft[this.dataset.gid]; renderQqGroups()">删</button>
       </div>
     </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">尚未单独配置群策略</div>';
 }
@@ -1870,24 +2847,186 @@ function addQqGroupRow() {
   document.getElementById('newGrpName').value = '';
   renderQqGroups();
 }
-function saveChannelsCfg() {
-  const allowFrom = document.getElementById('chAllowFrom').value.split(',').map(s=>s.trim()).filter(Boolean);
+function saveQqbotCfg() {
+  const allowFrom = document.getElementById('qqAllowFrom').value.split(',').map(s=>s.trim()).filter(Boolean);
+  const qq = {
+    enabled: document.getElementById('qqEnabled').checked,
+    sandbox: document.getElementById('qqSandbox').checked,
+    app_id: document.getElementById('qqAppId').value.trim(),
+    intents: Number(document.getElementById('qqIntents').value) || 33554432,
+    dm_policy: state.qqDmPolicy,
+    allow_from: allowFrom,
+    require_mention_in_group: document.getElementById('qqReqAt').checked,
+    markdown_support: document.getElementById('qqMd').checked,
+    max_attachment_bytes: Number(document.getElementById('qqMaxAttMb').value) * 1024 * 1024,
+    groups: state.qqGroupsDraft,
+  };
+  const sec = document.getElementById('qqSecret').value.trim();
+  if (sec) qq.client_secret = sec;
+  patchConfig({ channels: { qqbot: qq } }, '[channels.qqbot] 已保存');
+}
+
+/* ==================== A2A Peers CRUD ==================== */
+function renderA2aPeers() {
+  const el = document.getElementById('a2aPeersList');
+  if (!el) return;
+  el.innerHTML = state.a2aPeersDraft.map((p, i) => `
+    <div class="item-box">
+      <div class="between">
+        <div class="row">
+          <strong>${esc(p.name || '新对端')}</strong>
+          <span class="pill ${p.has_token ? 'ok' : 'dim'}">入站 Token ${p.has_token ? '已配置' : '自动生成'}</span>
+          <span class="pill ${p.has_outbound_token ? 'ok' : 'dim'}">出站 Token ${p.has_outbound_token ? '已配置' : '未设'}</span>
+        </div>
+        <button type="button" class="g-btn sm danger" onclick="state.a2aPeersDraft.splice(${i},1);renderA2aPeers()">删除</button>
+      </div>
+      <div class="field-grid">
+        <div class="field"><label>对端名称 (name)</label><input type="text" class="mono" ${p.isNew ? '' : 'readonly'} value="${esc(p.name)}" oninput="state.a2aPeersDraft[${i}].name = this.value" /></div>
+        <div class="field"><label>对端 URL (url)</label><input type="text" class="mono" value="${esc(p.url)}" placeholder="http://127.0.0.1:23939/a2a/v1" oninput="state.a2aPeersDraft[${i}].url = this.value" /></div>
+        <div class="field"><label>入站 Bearer Token（留空保持不变）</label><input type="password" autocomplete="new-password" value="${esc(p.token)}" placeholder="留空不变 / 新建留空自动生成" oninput="state.a2aPeersDraft[${i}].token = this.value" /></div>
+        <div class="field">
+          <label>出站 Bearer Token（留空保持不变）</label>
+          <input type="password" autocomplete="new-password" value="${esc(p.outbound_token)}" placeholder="留空保持不变" oninput="state.a2aPeersDraft[${i}].outbound_token = this.value" />
+          <label class="secret-meta" style="justify-content:flex-start;cursor:pointer"><input type="checkbox" ${p.clear_outbound_token ? 'checked' : ''} onchange="state.a2aPeersDraft[${i}].clear_outbound_token = this.checked" /> 保存时清空出站 Token</label>
+        </div>
+      </div>
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">暂未配置 A2A 对端节点</div>';
+}
+function addA2aPeerRow() {
+  state.a2aPeersDraft.push({ name: '', url: '', has_token: false, has_outbound_token: false, token: '', outbound_token: '', clear_outbound_token: false, isNew: true });
+  renderA2aPeers();
+}
+function saveA2aCfg() {
+  const peers = state.a2aPeersDraft.map(p => ({
+    name: p.name.trim(),
+    url: p.url.trim(),
+    token: p.token.trim(),
+    outbound_token: p.outbound_token.trim(),
+    clear_outbound_token: !!p.clear_outbound_token,
+  })).filter(p => p.name);
   patchConfig({
     channels: {
-      qqbot: {
-        dm_policy: state.qqDmPolicy,
-        allow_from: allowFrom,
-        require_mention_in_group: document.getElementById('chReqAt').checked,
-        markdown_support: document.getElementById('chMd').checked,
-        max_attachment_bytes: Number(document.getElementById('chMaxAttMb').value) * 1024 * 1024,
-        groups: state.qqGroupsDraft,
-      },
       a2a: {
-        rate_limit_per_minute: Number(document.getElementById('chA2aRate').value),
-        max_auto_turns: Number(document.getElementById('chA2aTurns').value),
+        enabled: document.getElementById('a2aEnabled').checked,
+        rate_limit_per_minute: Number(document.getElementById('a2aRate').value),
+        max_auto_turns: Number(document.getElementById('a2aTurns').value),
+        reply_timeout_ms: Number(document.getElementById('a2aTimeout').value),
+        advertised_url: document.getElementById('a2aAdvUrl').value.trim(),
+        expose_agents: state.chipsDraft.expose_agents,
+        peers,
       }
     }
-  }, '通道与群策略已热生效');
+  }, '[channels.a2a] 已热保存');
+}
+
+/* ==================== MCP Servers CRUD ==================== */
+function renderMcpServers() {
+  const el = document.getElementById('mcpServersList');
+  if (!el) return;
+  el.innerHTML = state.mcpServersDraft.map((s, i) => `
+    <div class="item-box">
+      <div class="between">
+        <div class="row">
+          <strong>${esc(s.name || '新 MCP 服务')}</strong>
+          <span class="pill ${s.transport === 'stdio' ? 'violet' : ''}">${esc(s.transport)}</span>
+          <span class="pill ${s.registered_tools_count > 0 ? 'ok' : 'dim'}">已挂工具 ${s.registered_tools_count}</span>
+        </div>
+        <div class="row">
+          <label class="sw" title="启用/禁用"><input type="checkbox" ${s.enabled ? 'checked' : ''} onchange="state.mcpServersDraft[${i}].enabled = this.checked" /><span class="sw-track"></span></label>
+          <button type="button" class="g-btn sm danger" onclick="state.mcpServersDraft.splice(${i},1);renderMcpServers()">删</button>
+        </div>
+      </div>
+      <div class="field-grid cols-3">
+        <div class="field"><label>服务名 (name)</label><input type="text" class="mono" ${s.isNew ? '' : 'readonly'} value="${esc(s.name)}" oninput="state.mcpServersDraft[${i}].name = this.value" /></div>
+        <div class="field"><label>传输协议 (stdio / http)</label><div class="row"><button type="button" class="g-btn sm ${s.transport==='stdio'?'primary':''}" onclick="state.mcpServersDraft[${i}].transport='stdio';renderMcpServers()">stdio</button><button type="button" class="g-btn sm ${s.transport==='http'?'primary':''}" onclick="state.mcpServersDraft[${i}].transport='http';renderMcpServers()">http</button></div></div>
+      </div>
+      ${s.transport === 'stdio' ? `
+        <div class="field-grid">
+          <div class="field"><label>启动命令 (command)</label><input type="text" class="mono" value="${esc(s.command)}" placeholder="python3" oninput="state.mcpServersDraft[${i}].command = this.value" /></div>
+          <div class="field"><label>参数数组 (args · 每行一个或 JSON 数组)</label><textarea rows="2" class="mono" oninput="state.mcpServersDraft[${i}].argsText = this.value">${esc(s.argsText)}</textarea></div>
+        </div>
+        <div class="sub-editor">
+          <div class="between"><span class="kv-k">环境变量 (env · &lt;REDACTED&gt; 保持原值)</span><button type="button" class="g-btn sm" onclick="state.mcpServersDraft[${i}].envPairs.push({k:'',v:''});renderMcpServers()">+ env</button></div>
+          <div class="list-col" style="gap:5px">${s.envPairs.map((p, j) => `
+            <div class="kv-row">
+              <input type="text" class="mono" placeholder="KEY" value="${esc(p.k)}" oninput="state.mcpServersDraft[${i}].envPairs[${j}].k = this.value" />
+              <input type="text" class="mono" placeholder="VALUE" value="${esc(p.v)}" oninput="state.mcpServersDraft[${i}].envPairs[${j}].v = this.value" />
+              <button type="button" class="g-btn sm danger" onclick="state.mcpServersDraft[${i}].envPairs.splice(${j},1);renderMcpServers()">删</button>
+            </div>`).join('')}</div>
+        </div>
+      ` : `
+        <div class="field"><label>HTTP MCP URL (url)</label><input type="text" class="mono" value="${esc(s.url)}" placeholder="http://127.0.0.1:9000/mcp" oninput="state.mcpServersDraft[${i}].url = this.value" /></div>
+        <div class="sub-editor">
+          <div class="between"><span class="kv-k">请求头 (headers · &lt;REDACTED&gt; 保持原值)</span><button type="button" class="g-btn sm" onclick="state.mcpServersDraft[${i}].headerPairs.push({k:'',v:''});renderMcpServers()">+ header</button></div>
+          <div class="list-col" style="gap:5px">${s.headerPairs.map((p, j) => `
+            <div class="kv-row">
+              <input type="text" class="mono" placeholder="Header" value="${esc(p.k)}" oninput="state.mcpServersDraft[${i}].headerPairs[${j}].k = this.value" />
+              <input type="text" class="mono" placeholder="Value" value="${esc(p.v)}" oninput="state.mcpServersDraft[${i}].headerPairs[${j}].v = this.value" />
+              <button type="button" class="g-btn sm danger" onclick="state.mcpServersDraft[${i}].headerPairs.splice(${j},1);renderMcpServers()">删</button>
+            </div>`).join('')}</div>
+        </div>
+      `}
+    </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">暂未配置外部 MCP 服务</div>';
+}
+function addMcpServerRow() {
+  state.mcpServersDraft.push({
+    name: '', transport: 'stdio', enabled: true, command: '', argsText: '', url: '',
+    envPairs: [], headerPairs: [], registered_tools_count: 0, isNew: true,
+  });
+  renderMcpServers();
+}
+function saveMcpCfg() {
+  let servers;
+  try {
+    servers = state.mcpServersDraft.map(s => ({
+      name: s.name.trim(),
+      transport: s.transport,
+      enabled: !!s.enabled,
+      command: s.command.trim(),
+      args: parseCmd(s.argsText),
+      url: s.url.trim(),
+      env: pairsToMap(s.envPairs),
+      headers: pairsToMap(s.headerPairs),
+    }));
+  } catch (e) { return toast(`MCP 参数格式错误: ${e.message}`, 'bad'); }
+  patchConfig({ mcp: { servers } }, '[[mcp.servers]] 已保存（重启服务后重连）');
+}
+
+/* ==================== Sanitized Raw TOML Inspector & Reload ==================== */
+async function loadRawToml() {
+  const pre = document.getElementById('rawTomlPre');
+  try {
+    const d = await reqJson('/api/config/toml');
+    state.rawTomlText = d.toml || '';
+    if (pre) pre.textContent = state.rawTomlText;
+    if (d.path) document.getElementById('tomlPathPill').textContent = d.path;
+  } catch (e) {
+    if (pre) pre.textContent = `读取失败: ${e.message}`;
+  }
+}
+async function copyRawToml() {
+  if (!state.rawTomlText) await loadRawToml();
+  try {
+    await navigator.clipboard.writeText(state.rawTomlText);
+    toast('已复制脱敏 TOML 到剪贴板');
+  } catch { toast('复制失败，请手动选中复制', 'bad'); }
+}
+function downloadRawToml() {
+  if (!state.rawTomlText) return toast('请先刷新加载 TOML', 'bad');
+  const blob = new Blob([state.rawTomlText], { type: 'text/plain;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${state.config?.agent?.id || 'cheshire'}-redacted.toml`;
+  a.click();
+  URL.revokeObjectURL(a.href);
+}
+async function reloadConfigFromDisk() {
+  try {
+    const d = await reqJson('/api/config/reload', { method: 'POST' });
+    toast(`已从磁盘重载配置：${d.path || ''}`);
+    await refreshConfig();
+    await loadRawToml();
+  } catch (e) { toast(`重载失败: ${e.message}`, 'bad'); }
 }
 
 function saveBrowserCfg() {
@@ -2583,7 +3722,8 @@ async function cancelReminder(id) {
 }
 
 function renderCronList(list) {
-  document.getElementById('cronList').innerHTML = list.map(c => `
+  state._cronList = list || [];
+  document.getElementById('cronList').innerHTML = state._cronList.map((c, idx) => `
     <div class="item-box">
       <div class="between">
         <div class="row">
@@ -2592,44 +3732,101 @@ function renderCronList(list) {
           ${c.silent ? '<span class="pill dim">静默</span>' : ''}
         </div>
         <div class="row">
-          <label class="sw"><input type="checkbox" ${c.enabled ? 'checked' : ''} onchange="toggleCron('${esc(c.name)}', this.checked)" /><span class="sw-track"></span></label>
-          <button class="g-btn sm danger" onclick="deleteCron('${esc(c.name)}')">删</button>
+          <button type="button" class="g-btn sm" onclick="editCronAt(${idx})">编辑</button>
+          <button type="button" class="g-btn sm primary" onclick="runCronAt(${idx})">立即试跑</button>
+          <label class="sw"><input type="checkbox" ${c.enabled ? 'checked' : ''} onchange="toggleCronAt(${idx}, this.checked)" /><span class="sw-track"></span></label>
+          <button type="button" class="g-btn sm danger" onclick="deleteCronAt(${idx})">删</button>
         </div>
       </div>
       <div class="mono" style="color:var(--ink-dim)">${esc(c.target_session)} · ${esc(c.prompt)}</div>
     </div>`).join('') || '<div class="mono" style="color:var(--ink-faint)">当前无静态 [[cron]] 任务</div>';
 }
 
+function editCronAt(idx) {
+  const c = (state._cronList || [])[idx];
+  if (!c) return;
+  state.cronEditOriginalName = c.name;
+  document.getElementById('cronName').value = c.name || '';
+  document.getElementById('cronSched').value = c.schedule || '';
+  document.getElementById('cronTarget').value = c.target_session || '';
+  document.getElementById('cronPrompt').value = c.prompt || '';
+  document.getElementById('cronSilent').checked = !!c.silent;
+  document.getElementById('cronCancelEditBtn').style.display = 'inline-flex';
+  document.getElementById('cronSaveBtn').textContent = '保存修改';
+  toast(`正在编辑 Cron「${c.name}」`);
+}
+
+function cancelCronEdit() {
+  state.cronEditOriginalName = null;
+  document.getElementById('cronName').value = '';
+  document.getElementById('cronSched').value = '';
+  document.getElementById('cronTarget').value = '';
+  document.getElementById('cronPrompt').value = '';
+  document.getElementById('cronSilent').checked = false;
+  document.getElementById('cronCancelEditBtn').style.display = 'none';
+  document.getElementById('cronSaveBtn').textContent = '新增 / 更新 Cron';
+}
+
+async function runCronAt(idx) {
+  const c = (state._cronList || [])[idx];
+  if (!c) return;
+  try {
+    const d = await reqJson('/api/cron/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: c.name })
+    });
+    toast(`已投递试跑「${c.name}」→ ${d.session_id || ''}`);
+  } catch (e) { toast(`试跑失败: ${e.message}`, 'bad'); }
+}
+
 async function upsertCronJob() {
+  const existing = state.cronEditOriginalName
+    ? (state._cronList || []).find(x => x.name === state.cronEditOriginalName)
+    : null;
   const job = {
     name: document.getElementById('cronName').value.trim(),
     schedule: document.getElementById('cronSched').value.trim(),
     target_session: document.getElementById('cronTarget').value.trim(),
     prompt: document.getElementById('cronPrompt').value.trim(),
     silent: document.getElementById('cronSilent').checked,
-    enabled: true,
+    enabled: existing ? !!existing.enabled : true,
   };
   if (!job.name || !job.schedule || !job.target_session || !job.prompt) return toast('请完整填写 Cron 任务字段', 'bad');
-  await reqJson('/api/cron', {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op: 'upsert', job })
-  });
-  toast(`已保存静态 Cron「${job.name}」`);
-  refreshConfig();
+  try {
+    await reqJson('/api/cron', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        op: 'upsert',
+        original_name: state.cronEditOriginalName || undefined,
+        job
+      })
+    });
+    cancelCronEdit();
+    toast(`已保存静态 Cron「${job.name}」`);
+    refreshConfig();
+  } catch (e) { toast(`保存失败: ${e.message}`, 'bad'); }
 }
-async function toggleCron(name, enabled) {
+
+async function toggleCronAt(idx, enabled) {
+  const c = (state._cronList || [])[idx];
+  if (!c) return;
   await reqJson('/api/cron', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op: 'toggle', name, enabled })
+    body: JSON.stringify({ op: 'toggle', name: c.name, enabled })
   });
-  toast(`Cron「${name}」已${enabled ? '启用' : '停用'}`);
+  c.enabled = enabled;
+  toast(`Cron「${c.name}」已${enabled ? '启用' : '停用'}`);
 }
-async function deleteCron(name) {
+
+async function deleteCronAt(idx) {
+  const c = (state._cronList || [])[idx];
+  if (!c) return;
   await reqJson('/api/cron', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op: 'delete', name })
+    body: JSON.stringify({ op: 'delete', name: c.name })
   });
-  toast(`已删除 Cron「${name}」`);
+  if (state.cronEditOriginalName === c.name) cancelCronEdit();
+  toast(`已删除 Cron「${c.name}」`);
   refreshConfig();
 }
 
@@ -2939,13 +4136,18 @@ function connectSSE() {
         const box = document.getElementById('liveThink');
         box.textContent += msg.delta;
         box.scrollTop = box.scrollHeight;
+        pushSseLog('thinking_delta', msg.delta);
       } else if (msg.event === 'custom' && (msg.kind === 'approval_created' || msg.kind === 'approval_resolved')) {
+        pushSseLog('custom', `${msg.kind}: ${msg.payload?.id || ''} ${msg.payload?.risk_label || ''}`);
         refreshSecurity();
         if (msg.kind === 'approval_created') {
           toast(`新审批单 ${msg.payload?.id}: ${msg.payload?.risk_label}`, 'bad');
         }
       } else if (msg.event === 'tool_executed' || msg.event === 'turn_finished' || msg.event === 'heartbeat') {
+        pushSseLog(msg.event, JSON.stringify(msg).slice(0, 180));
         refreshTelemetry(); refreshJobs();
+      } else if (msg.event) {
+        pushSseLog(msg.event, JSON.stringify(msg).slice(0, 180));
       }
     } catch {}
   };
