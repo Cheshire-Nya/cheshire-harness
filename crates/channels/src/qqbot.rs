@@ -18,7 +18,7 @@ use chrono::{FixedOffset, Utc};
 use futures_util::{SinkExt, StreamExt};
 use reqwest::Client;
 use serde_json::{Value, json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -33,6 +33,9 @@ const TOKEN_URL: &str = "https://bots.qq.com/app/getAppAccessToken";
 const PROD_API_BASE: &str = "https://api.sgroup.qq.com";
 const SANDBOX_API_BASE: &str = "https://sandbox.api.sgroup.qq.com";
 
+const DEDUP_WINDOW: Duration = Duration::from_secs(15);
+const DEDUP_MAX_SIZE: usize = 1024;
+
 #[derive(Clone)]
 pub struct QqBotHandle {
     config: Arc<ConfigStore>,
@@ -40,6 +43,10 @@ pub struct QqBotHandle {
     ref_store: Arc<dyn MessageRefStore>,
     token_cache: Arc<Mutex<Option<(String, Instant)>>>,
     msg_seqs: Arc<Mutex<HashMap<String, u32>>>,
+    /// 缓存机器人自身标识集合（来自 READY.user 与 mentions[].is_you == true）
+    self_ids: Arc<Mutex<HashSet<String>>>,
+    /// 入站 msg_id 短窗口去重缓存（防 GROUP_AT 与 GROUP_MESSAGE 双推）
+    seen_msg_ids: Arc<Mutex<HashMap<String, Instant>>>,
 }
 
 impl QqBotHandle {
@@ -54,7 +61,65 @@ impl QqBotHandle {
             ref_store,
             token_cache: Arc::new(Mutex::new(None)),
             msg_seqs: Arc::new(Mutex::new(HashMap::new())),
+            self_ids: Arc::new(Mutex::new(HashSet::new())),
+            seen_msg_ids: Arc::new(Mutex::new(HashMap::new())),
         }
+    }
+
+    pub async fn learn_self_id(&self, id: &str) {
+        let t = id.trim();
+        if t.is_empty() {
+            return;
+        }
+        let mut set = self.self_ids.lock().await;
+        if set.insert(t.to_string()) {
+            debug!(self_id = %t, "已学习 QQBot 自身标识");
+        }
+    }
+
+    pub async fn learn_self_ids_from_mentions(&self, d: &Value) {
+        let Some(arr) = d.get("mentions").and_then(Value::as_array) else {
+            return;
+        };
+        let mut set = self.self_ids.lock().await;
+        for m in arr {
+            if m.get("is_you").and_then(Value::as_bool) != Some(true) {
+                continue;
+            }
+            for key in ["member_openid", "user_openid", "id"] {
+                if let Some(uid) = m.get(key).and_then(Value::as_str).map(str::trim)
+                    && !uid.is_empty()
+                {
+                    set.insert(uid.to_string());
+                }
+            }
+        }
+    }
+
+    pub async fn self_ids_snapshot(&self) -> HashSet<String> {
+        self.self_ids.lock().await.clone()
+    }
+
+    pub async fn is_duplicate_msg(&self, msg_id: &str) -> bool {
+        let mid = msg_id.trim();
+        if mid.is_empty() {
+            return false;
+        }
+        let now = Instant::now();
+        let mut map = self.seen_msg_ids.lock().await;
+        if let Some(prev) = map.get(mid)
+            && now.duration_since(*prev) < DEDUP_WINDOW
+        {
+            return true;
+        }
+        if map.len() >= DEDUP_MAX_SIZE {
+            map.retain(|_, ts| now.duration_since(*ts) < DEDUP_WINDOW);
+            if map.len() >= DEDUP_MAX_SIZE {
+                map.clear();
+            }
+        }
+        map.insert(mid.to_string(), now);
+        false
     }
 
     async fn record_outbound_ref(
@@ -640,6 +705,11 @@ async fn run_qqbot_session(
                                 if let Some(sid) = d.get("session_id").and_then(Value::as_str) {
                                     *session_id = Some(sid.to_string());
                                 }
+                                for ptr in ["/user/id", "/user/member_openid", "/user/user_openid"] {
+                                    if let Some(uid) = d.pointer(ptr).and_then(Value::as_str) {
+                                        bot.learn_self_id(uid).await;
+                                    }
+                                }
                                 info!("QQBot Gateway READY（心跳间隔 {hb_interval_ms}ms）");
                                 runtime
                                     .engine()
@@ -698,6 +768,10 @@ async fn dispatch_qq_c2c(
         return;
     }
     let msg_id = d["id"].as_str().unwrap_or("").to_string();
+    if bot.is_duplicate_msg(&msg_id).await {
+        debug!(msg_id = %msg_id, "跳过重复入站 QQ 私聊消息");
+        return;
+    }
     let content = d["content"].as_str().unwrap_or("").trim().to_string();
     let session_id = format!("qqbot:c2c:{openid}");
     let full_cfg = runtime.config().snapshot().await;
@@ -773,14 +847,52 @@ async fn dispatch_qq_group(
     }
     let session_id = format!("qqbot:group:{group_openid}");
     let msg_id = d["id"].as_str().unwrap_or("").to_string();
+    if bot.is_duplicate_msg(&msg_id).await {
+        debug!(group = %group_openid, msg_id = %msg_id, "跳过重复入站 QQ 群消息");
+        return;
+    }
+    bot.learn_self_ids_from_mentions(d).await;
+    let self_ids = bot.self_ids_snapshot().await;
+    // 拦截自身回声（不拦截 author.bot == true，以保留同群其他同伴 Bot 的正常互动）
+    let is_self_echo = d
+        .pointer("/author/is_you")
+        .and_then(Value::as_bool)
+        .unwrap_or(false)
+        || (!cfg.app_id.trim().is_empty() && member_openid == cfg.app_id.trim())
+        || self_ids.contains(&member_openid);
+    if is_self_echo {
+        debug!(group = %group_openid, sender = %member_openid, "跳过 QQ 群自身回声消息");
+        return;
+    }
+
     let full_cfg = runtime.config().snapshot().await;
-    let content = d["content"].as_str().unwrap_or("").trim().to_string();
+    let raw_content = d["content"].as_str().unwrap_or("").trim().to_string();
     let (msg_idx, ref_msg_idx) = parse_qq_ref_indices(d);
     let self_att_summary = summarize_raw_qq_attachments(d.get("attachments"));
     let sender_nick = d
         .pointer("/author/username")
         .or_else(|| d.pointer("/author/nick"))
         .and_then(Value::as_str);
+
+    let has_raw_atts = d
+        .get("attachments")
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty());
+    let has_extra_context = ref_msg_idx.is_some()
+        || d.get("message_type").and_then(Value::as_u64) == Some(103)
+        || d.get("msg_elements")
+            .and_then(Value::as_array)
+            .is_some_and(|a| !a.is_empty())
+        || has_raw_atts;
+
+    let (cleaned_content, humanized_for_ref) = normalize_qq_group_content(
+        &raw_content,
+        d,
+        &cfg.app_id,
+        &full_cfg.agent.name,
+        &self_ids,
+        has_extra_context,
+    );
 
     // 即使该群消息未 @ 触发回复，也提前写入引用索引，以便后续有人引用它再 @ 机器人时能精准定位
     record_inbound_ref(
@@ -790,22 +902,23 @@ async fn dispatch_qq_group(
         &session_id,
         &member_openid,
         sender_nick,
-        &content,
+        &humanized_for_ref,
         &self_att_summary,
     )
     .await;
 
-    if !is_at_event && cfg.group_requires_mention(&group_openid) {
-        let has_mention = d
-            .get("mentions")
-            .and_then(Value::as_array)
-            .is_some_and(|m| !m.is_empty())
-            || content.contains("<@!")
-            || content.contains(&format!("@{}", full_cfg.agent.name));
-        if !has_mention {
-            debug!(group = %group_openid, "群消息未 @ 且该群开启 require_mention，跳过");
-            return;
-        }
+    if cfg.group_requires_mention(&group_openid)
+        && !is_bot_mentioned(
+            d,
+            &raw_content,
+            is_at_event,
+            &cfg.app_id,
+            &full_cfg.agent.name,
+            &self_ids,
+        )
+    {
+        debug!(group = %group_openid, "群消息未 @ 本机器人且该群开启 require_mention，跳过");
+        return;
     }
 
     if !runtime
@@ -816,8 +929,16 @@ async fn dispatch_qq_group(
         debug!(group = %group_openid, sender = %member_openid, "同伴 Bot 冷却窗口内跳过群回复以防抢话");
         return;
     }
-    let (mentioned_ids, mentioned_names) = extract_qq_mentions(d, &content, &cfg.app_id);
-    record_qq_user(runtime, &member_openid, Some(&group_openid), sender_nick, &content).await;
+    let (mentioned_ids, mentioned_names) =
+        extract_qq_mentions(d, &raw_content, &cfg.app_id, &self_ids);
+    record_qq_user(
+        runtime,
+        &member_openid,
+        Some(&group_openid),
+        sender_nick,
+        &humanized_for_ref,
+    )
+    .await;
     for (uid, uname) in &mentioned_names {
         record_qq_user(runtime, uid, Some(&group_openid), uname.as_deref(), "").await;
     }
@@ -859,7 +980,7 @@ async fn dispatch_qq_group(
         session_id,
         sender_id: member_openid,
         sender_name: sender_nick.map(ToString::to_string),
-        text: content,
+        text: cleaned_content,
         attachments,
         reply_meta,
         quote,
@@ -1268,17 +1389,161 @@ async fn record_qq_user(
     let _ = sec_store.upsert_known_user(&rec).await;
 }
 
-/// 从 QQ 群消息的 `mentions` 数组与正文中 `<@!openid>` 标签提取被 @ 提及的用户 ID（排除 Bot 自身）
+fn is_self_id(uid: &str, bot_app_id: &str, self_ids: &HashSet<String>) -> bool {
+    let t = uid.trim();
+    if t.is_empty() {
+        return false;
+    }
+    (!bot_app_id.trim().is_empty() && t == bot_app_id.trim()) || self_ids.contains(t)
+}
+
+fn contains_inline_mention_of(content: &str, target_id: &str) -> bool {
+    let id = target_id.trim();
+    if id.is_empty() {
+        return false;
+    }
+    content.contains(&format!("<@{id}>")) || content.contains(&format!("<@!{id}>"))
+}
+
+fn replace_inline_mention_tag(text: &str, target_id: &str, replacement: &str) -> String {
+    let id = target_id.trim();
+    if id.is_empty() {
+        return text.to_string();
+    }
+    text.replace(&format!("<@!{id}>"), replacement)
+        .replace(&format!("<@{id}>"), replacement)
+}
+
+/// 精准判定 QQ 群消息是否真正 @ 了本机器人（对齐官方 SDK mentionGate）
+fn is_bot_mentioned(
+    d: &Value,
+    content: &str,
+    is_at_event: bool,
+    app_id: &str,
+    agent_name: &str,
+    self_ids: &HashSet<String>,
+) -> bool {
+    if is_at_event {
+        return true;
+    }
+    if let Some(arr) = d.get("mentions").and_then(Value::as_array) {
+        for m in arr {
+            if m.get("is_you").and_then(Value::as_bool) == Some(true) {
+                return true;
+            }
+            for key in ["member_openid", "user_openid", "id"] {
+                if let Some(uid) = m.get(key).and_then(Value::as_str)
+                    && is_self_id(uid, app_id, self_ids)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    let trimmed_app = app_id.trim();
+    if !trimmed_app.is_empty() && contains_inline_mention_of(content, trimmed_app) {
+        return true;
+    }
+    if self_ids
+        .iter()
+        .any(|sid| contains_inline_mention_of(content, sid))
+    {
+        return true;
+    }
+    let trimmed_name = agent_name.trim();
+    if !trimmed_name.is_empty() && content.contains(&format!("@{trimmed_name}")) {
+        return true;
+    }
+    false
+}
+
+/// 清理并规范化群消息中的 @ 标签：
+/// - 返回 `(cleaned_for_llm, humanized_for_ref)`
+/// - 本机器人自身标签：LLM 文本中剥离，引用索引文本中转为 `@agent_name`
+/// - 其他群成员标签：若 mentions 含昵称则在两份文本中均转为 `@昵称`
+fn normalize_qq_group_content(
+    content: &str,
+    d: &Value,
+    bot_app_id: &str,
+    agent_name: &str,
+    self_ids: &HashSet<String>,
+    has_extra_context: bool,
+) -> (String, String) {
+    let mut for_llm = content.to_string();
+    let mut for_ref = content.to_string();
+    let bot_at = if agent_name.trim().is_empty() {
+        "@bot".to_string()
+    } else {
+        format!("@{}", agent_name.trim())
+    };
+
+    if let Some(arr) = d.get("mentions").and_then(Value::as_array) {
+        for m in arr {
+            let is_you = m.get("is_you").and_then(Value::as_bool) == Some(true);
+            let display_name = m
+                .get("nickname")
+                .or_else(|| m.get("username"))
+                .or_else(|| m.get("nick"))
+                .and_then(Value::as_str)
+                .map(str::trim)
+                .filter(|s| !s.is_empty());
+
+            let mut entry_ids: Vec<String> = Vec::new();
+            for key in ["member_openid", "user_openid", "id"] {
+                if let Some(uid) = m.get(key).and_then(Value::as_str).map(str::trim)
+                    && !uid.is_empty()
+                    && !entry_ids.iter().any(|x| x == uid)
+                {
+                    entry_ids.push(uid.to_string());
+                }
+            }
+            let is_self_entry = is_you
+                || entry_ids
+                    .iter()
+                    .any(|uid| is_self_id(uid, bot_app_id, self_ids));
+
+            for uid in &entry_ids {
+                if is_self_entry {
+                    for_llm = replace_inline_mention_tag(&for_llm, uid, "");
+                    for_ref = replace_inline_mention_tag(&for_ref, uid, &bot_at);
+                } else if let Some(dn) = display_name {
+                    let repl = format!("@{dn}");
+                    for_llm = replace_inline_mention_tag(&for_llm, uid, &repl);
+                    for_ref = replace_inline_mention_tag(&for_ref, uid, &repl);
+                }
+            }
+        }
+    }
+
+    if !bot_app_id.trim().is_empty() {
+        for_llm = replace_inline_mention_tag(&for_llm, bot_app_id, "");
+        for_ref = replace_inline_mention_tag(&for_ref, bot_app_id, &bot_at);
+    }
+    for sid in self_ids {
+        for_llm = replace_inline_mention_tag(&for_llm, sid, "");
+        for_ref = replace_inline_mention_tag(&for_ref, sid, &bot_at);
+    }
+
+    let mut clean_llm = for_llm.split_whitespace().collect::<Vec<_>>().join(" ");
+    let clean_ref = for_ref.split_whitespace().collect::<Vec<_>>().join(" ");
+    if clean_llm.is_empty() && !has_extra_context && !agent_name.trim().is_empty() {
+        clean_llm = bot_at;
+    }
+    (clean_llm, clean_ref)
+}
+
+/// 从 QQ 群消息的 `mentions` 数组与正文中 `<@OPENID>` / `<@!OPENID>` 标签提取被 @ 提及的用户 ID（仅排除 Bot 自身）
 fn extract_qq_mentions(
     d: &Value,
     content: &str,
     bot_app_id: &str,
+    self_ids: &HashSet<String>,
 ) -> (Vec<String>, Vec<(String, Option<String>)>) {
     let mut ids = Vec::new();
     let mut details = Vec::new();
     let mut push_uid = |uid: String, uname: Option<String>| {
         let u = uid.trim().to_string();
-        if u.is_empty() || u == bot_app_id {
+        if u.is_empty() || is_self_id(&u, bot_app_id, self_ids) {
             return;
         }
         if !ids.iter().any(|x| x == &u) {
@@ -1289,7 +1554,7 @@ fn extract_qq_mentions(
 
     if let Some(arr) = d.get("mentions").and_then(Value::as_array) {
         for m in arr {
-            if m.get("bot").and_then(Value::as_bool).unwrap_or(false) {
+            if m.get("is_you").and_then(Value::as_bool) == Some(true) {
                 continue;
             }
             if let Some(uid) = m
@@ -1299,7 +1564,8 @@ fn extract_qq_mentions(
                 .and_then(Value::as_str)
             {
                 let uname = m
-                    .get("username")
+                    .get("nickname")
+                    .or_else(|| m.get("username"))
                     .or_else(|| m.get("nick"))
                     .and_then(Value::as_str)
                     .map(ToString::to_string);
@@ -1308,15 +1574,19 @@ fn extract_qq_mentions(
         }
     }
 
-    // 兼容 `<@!OPENID>` 格式内联提及
+    // 兼容 QQ 群 `<@OPENID>`（无 !）与频道 `<@!OPENID>`（带 !）内联提及，过滤表情标签
     let mut rest = content;
-    while let Some(start) = rest.find("<@!") {
-        let after = &rest[start + 3..];
+    while let Some(start) = rest.find("<@") {
+        let after = &rest[start + 2..];
         let Some(end) = after.find('>') else {
             break;
         };
-        let token = after[..end].trim();
-        if !token.is_empty() && token.len() <= 64 {
+        let raw_token = after[..end].trim();
+        let token = raw_token.strip_prefix('!').unwrap_or(raw_token).trim();
+        if !token.is_empty()
+            && token.len() <= 64
+            && !token.chars().any(|c| c.is_whitespace() || c == '<' || c == '=')
+        {
             push_uid(token.to_string(), None);
         }
         rest = &after[end + 1..];
@@ -1582,5 +1852,141 @@ mod tests {
             parse_qq_ref_indices(&ev3),
             (None, Some("ROBOT1.0_fallback".into()))
         );
+    }
+
+    #[test]
+    fn group_mention_gate_only_triggers_on_self() {
+        let self_ids: HashSet<String> = ["SELF_OPENID"].into_iter().map(String::from).collect();
+
+        // 1. @ 其他人类群友（is_you: false）不应触发
+        let ev_other_human = json!({
+            "content": "<@USER_B> hello",
+            "mentions": [{
+                "member_openid": "USER_B",
+                "nickname": "Alice",
+                "is_you": false
+            }]
+        });
+        assert!(!is_bot_mentioned(
+            &ev_other_human,
+            "<@USER_B> hello",
+            false,
+            "100000001",
+            "AgentAlpha",
+            &self_ids
+        ));
+
+        // 2. @ 同群另一位 Bot（bot: true, is_you: false）不应触发
+        let ev_other_bot = json!({
+            "content": "<@BOT_BETA> ping",
+            "mentions": [{
+                "member_openid": "BOT_BETA",
+                "nickname": "BotBeta",
+                "bot": true,
+                "is_you": false
+            }]
+        });
+        assert!(!is_bot_mentioned(
+            &ev_other_bot,
+            "<@BOT_BETA> ping",
+            false,
+            "100000001",
+            "AgentAlpha",
+            &self_ids
+        ));
+
+        // 3. 同时 @ 群友、另一位 Bot 与本机器人（is_you: true）应触发，且正确提取与规范化
+        let ev_with_self = json!({
+            "content": "<@SELF_OPENID> <@USER_B> <@BOT_BETA> <faceType=6,faceId=\"0\"> check",
+            "mentions": [
+                {
+                    "member_openid": "SELF_OPENID",
+                    "nickname": "AgentAlpha",
+                    "bot": true,
+                    "is_you": true
+                },
+                {
+                    "member_openid": "USER_B",
+                    "nickname": "Alice",
+                    "is_you": false
+                },
+                {
+                    "member_openid": "BOT_BETA",
+                    "nickname": "BotBeta",
+                    "bot": true,
+                    "is_you": false
+                }
+            ]
+        });
+        let raw_with_self = "<@SELF_OPENID> <@USER_B> <@BOT_BETA> <faceType=6,faceId=\"0\"> check";
+        assert!(is_bot_mentioned(
+            &ev_with_self,
+            raw_with_self,
+            false,
+            "100000001",
+            "AgentAlpha",
+            &self_ids
+        ));
+        let (ids, details) =
+            extract_qq_mentions(&ev_with_self, raw_with_self, "100000001", &self_ids);
+        assert_eq!(ids, vec!["USER_B", "BOT_BETA"]);
+        assert_eq!(
+            details,
+            vec![
+                ("USER_B".to_string(), Some("Alice".to_string())),
+                ("BOT_BETA".to_string(), Some("BotBeta".to_string())),
+            ]
+        );
+        let (for_llm, for_ref) = normalize_qq_group_content(
+            raw_with_self,
+            &ev_with_self,
+            "100000001",
+            "AgentAlpha",
+            &self_ids,
+            false,
+        );
+        assert_eq!(for_llm, "@Alice @BotBeta <faceType=6,faceId=\"0\"> check");
+        assert_eq!(
+            for_ref,
+            "@AgentAlpha @Alice @BotBeta <faceType=6,faceId=\"0\"> check"
+        );
+
+        // 4. 空消息仅 @ 自己且无附件/引用时，保留 @AgentAlpha 提示
+        let ev_bare_self = json!({
+            "content": "<@SELF_OPENID>",
+            "mentions": [{
+                "member_openid": "SELF_OPENID",
+                "is_you": true
+            }]
+        });
+        let (bare_llm, bare_ref) = normalize_qq_group_content(
+            "<@SELF_OPENID>",
+            &ev_bare_self,
+            "100000001",
+            "AgentAlpha",
+            &self_ids,
+            false,
+        );
+        assert_eq!(bare_llm, "@AgentAlpha");
+        assert_eq!(bare_ref, "@AgentAlpha");
+
+        // 5. 同时兼容 <@OPENID> 与 <@!OPENID> 格式提取
+        let (both_ids, _) = extract_qq_mentions(
+            &json!({}),
+            "<@USER_1> hi <@!USER_2> <@SELF_OPENID> <faceType=1,ext=\"x\">",
+            "100000001",
+            &self_ids,
+        );
+        assert_eq!(both_ids, vec!["USER_1", "USER_2"]);
+
+        // 6. GROUP_AT_MESSAGE_CREATE 权威事件始终判定为命中
+        assert!(is_bot_mentioned(
+            &json!({}),
+            "hello",
+            true,
+            "100000001",
+            "AgentAlpha",
+            &self_ids
+        ));
     }
 }
