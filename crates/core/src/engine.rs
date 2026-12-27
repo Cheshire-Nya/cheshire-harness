@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 
 #[derive(Debug, Clone)]
 pub enum EngineEvent {
@@ -79,6 +79,10 @@ pub struct TurnResult {
     pub appended_msg_ids: Vec<String>,
     /// 本轮是否已执行有副作用的工具调用
     pub had_side_effects: bool,
+    /// 本轮是否已通过 `send_message` 工具实际外发消息（即便最终文本为 `NO_REPLY`）
+    pub used_send_message: bool,
+    /// 本轮经 `send_message` 工具外发的文本/语音摘要（供 `after_turn` 记账）
+    pub send_message_preview: Option<String>,
 }
 
 pub struct AgentEngine {
@@ -525,11 +529,18 @@ impl AgentEngine {
             .load_messages(&ctx.session_id, 512)
             .await
             .unwrap_or_default();
-        let repaired = repair_dangling_tool_calls(&mut history);
-        if repaired > 0 {
+        let (head_trimmed, mid_repaired) = repair_dangling_tool_calls(&mut history);
+        if head_trimmed > 0 {
+            debug!(
+                session_id = %ctx.session_id,
+                head_trimmed,
+                "已静默丢弃历史窗口头部因 LIMIT 截断产生的前导 Role::Tool 消息"
+            );
+        }
+        if mid_repaired > 0 {
             warn!(
                 session_id = %ctx.session_id,
-                repaired,
+                mid_repaired,
                 "检测到历史记录中存在未闭合或孤立的 tool_calls/tool 消息，已在内存中自动修复"
             );
         }
@@ -648,6 +659,7 @@ impl AgentEngine {
         let mut steps = 0usize;
         let mut interrupted = false;
         let mut used_send_message = false;
+        let mut send_message_previews: Vec<String> = Vec::new();
         let mut intermediate_steps: Vec<(String, Vec<String>)> = Vec::new();
 
         for step in 0..max_steps {
@@ -1092,6 +1104,16 @@ impl AgentEngine {
                 let tool_msg = ChatMessage::tool_result(tc.id.clone(), tc.name.clone(), out.content);
                 if tc.name == "send_message" && !out.is_error {
                     used_send_message = true;
+                    if let Ok(args_val) = serde_json::from_str::<Value>(&tc.arguments) {
+                        for key in ["text", "voice_text"] {
+                            if let Some(s) = args_val.get(key).and_then(Value::as_str) {
+                                let trimmed = s.trim();
+                                if !trimmed.is_empty() {
+                                    send_message_previews.push(trimmed.to_string());
+                                }
+                            }
+                        }
+                    }
                 }
                 history.push(tool_msg.clone());
                 self.store.append_message(&ctx.session_id, &tool_msg).await?;
@@ -1149,6 +1171,18 @@ impl AgentEngine {
             frozen_prefix_sha256: last_frozen_sha,
             appended_msg_ids,
             had_side_effects: ctx.side_effect_committed.load(Ordering::SeqCst),
+            used_send_message,
+            send_message_preview: if send_message_previews.is_empty() {
+                None
+            } else {
+                Some(
+                    send_message_previews
+                        .join(" ")
+                        .chars()
+                        .take(200)
+                        .collect(),
+                )
+            },
         })
     }
 }
@@ -1366,15 +1400,17 @@ pub fn compact_history_safe(
 }
 
 /// 修复会话历史中因进程异常重启或 `LIMIT 512` 截断产生的孤儿 `tool_calls` / `tool` 消息。
+/// 返回 `(head_trimmed, mid_repaired)`：头部截断属正常窗口滑动，仅记 debug；中间异常记 warn。
 /// 正常无异常时保持零修改，避免影响 Prompt Prefix KV-Cache。
-fn repair_dangling_tool_calls(history: &mut Vec<ChatMessage>) -> usize {
-    let mut repaired = 0usize;
+fn repair_dangling_tool_calls(history: &mut Vec<ChatMessage>) -> (usize, usize) {
+    let mut head_trimmed = 0usize;
+    let mut mid_repaired = 0usize;
     let mut out: Vec<ChatMessage> = Vec::with_capacity(history.len());
     let mut i = 0usize;
 
     // 1. 跳过历史头部因 LIMIT 截断产生的孤儿 Role::Tool 消息
     while i < history.len() && history[i].role == Role::Tool {
-        repaired += 1;
+        head_trimmed += 1;
         i += 1;
     }
 
@@ -1400,7 +1436,7 @@ fn repair_dangling_tool_calls(history: &mut Vec<ChatMessage>) -> usize {
                 {
                     matched_by_id.insert(tid.to_string(), tmsg.clone());
                 } else {
-                    repaired += 1;
+                    mid_repaired += 1;
                 }
                 i += 1;
             }
@@ -1416,7 +1452,7 @@ fn repair_dangling_tool_calls(history: &mut Vec<ChatMessage>) -> usize {
                     if let Some(existing) = matched_by_id.remove(&tc.id) {
                         out.push(existing);
                     } else {
-                        repaired += 1;
+                        mid_repaired += 1;
                         out.push(ChatMessage::tool_result(
                             tc.id.clone(),
                             tc.name.clone(),
@@ -1431,7 +1467,7 @@ fn repair_dangling_tool_calls(history: &mut Vec<ChatMessage>) -> usize {
 
         // 2. 丢弃不紧跟任何 assistant(tool_calls) 的孤立 Role::Tool 消息
         if msg.role == Role::Tool {
-            repaired += 1;
+            mid_repaired += 1;
             i += 1;
             continue;
         }
@@ -1440,10 +1476,10 @@ fn repair_dangling_tool_calls(history: &mut Vec<ChatMessage>) -> usize {
         i += 1;
     }
 
-    if repaired > 0 {
+    if head_trimmed > 0 || mid_repaired > 0 {
         *history = out;
     }
-    repaired
+    (head_trimmed, mid_repaired)
 }
 
 #[cfg(test)]
@@ -1556,7 +1592,7 @@ mod tests {
             ChatMessage::assistant("done".into(), None, vec![]),
         ];
         let snapshot = history.clone();
-        assert_eq!(repair_dangling_tool_calls(&mut history), 0);
+        assert_eq!(repair_dangling_tool_calls(&mut history), (0, 0));
         assert_eq!(history.len(), snapshot.len());
         assert_eq!(history[2].tool_call_id.as_deref(), Some("c2"));
         assert_eq!(history[3].tool_call_id.as_deref(), Some("c1"));
@@ -1576,7 +1612,7 @@ mod tests {
                 }],
             ),
         ];
-        assert_eq!(repair_dangling_tool_calls(&mut history), 1);
+        assert_eq!(repair_dangling_tool_calls(&mut history), (0, 1));
         assert_eq!(history.len(), 3);
         assert_eq!(history[2].role, Role::Tool);
         assert_eq!(history[2].tool_call_id.as_deref(), Some("call_hung"));
@@ -1592,7 +1628,7 @@ mod tests {
             ChatMessage::assistant("ok".into(), None, vec![]),
             ChatMessage::tool_result("mid_orphan", "weird", "stale"),
         ];
-        assert_eq!(repair_dangling_tool_calls(&mut history), 2);
+        assert_eq!(repair_dangling_tool_calls(&mut history), (1, 1));
         assert_eq!(history.len(), 2);
         assert_eq!(history[0].role, Role::User);
         assert_eq!(history[1].role, Role::Assistant);
@@ -1621,7 +1657,7 @@ mod tests {
             ChatMessage::tool_result("c1", "tool_a", "real result"),
             ChatMessage::user_text("next"),
         ];
-        assert_eq!(repair_dangling_tool_calls(&mut history), 1);
+        assert_eq!(repair_dangling_tool_calls(&mut history), (0, 1));
         assert_eq!(history.len(), 5);
         assert_eq!(history[2].tool_call_id.as_deref(), Some("c1"));
         assert_eq!(history[2].plain_text(), "real result");

@@ -64,6 +64,7 @@ Cheshire Harness 通过 `ConfigStore::load_and_watch` 监听配置文件所在�
 | `idle_consolidate_enabled` | `false` | 是否开启后台空闲异步记账与记忆提炼 |
 | `idle_consolidate_secs` | `180` | 停聊多少秒后触发提炼 |
 | `idle_consolidate_min_turns` | `4` | 累计多少轮立即触发提炼 |
+| `idle_consolidate_exclude_prefixes` | `[]` | 跳过空闲异步记账与提炼的会话 ID 前缀（如 `["mc:"]`） |
 | `group_turn_cooldown_secs` | `12` | 双 Agent 同群防抢话冷却（秒） |
 | `peer_bot_ids` | `[]` | 同群同伴 Bot 的 `sender_id` 列表 |
 
@@ -144,7 +145,7 @@ Cheshire Harness 通过 `ConfigStore::load_and_watch` 监听配置文件所在�
 ## `[tools]`、`[[mcp.servers]]`、`[[cron]]`
 
 * `[tools]`：`shell_enabled` (`true`)、`shell_timeout_secs` (`45`)、`shell_max_output_bytes` (`32768`)、`deny` (`[]`)、`extra_skill_dirs` (`[]`)。
-* `[[mcp.servers]]`：`name`、`transport` (`"stdio"` 或 `"http"`)、`enabled` (`true`)、`command`/`args`/`env`（stdio）或 `url`/`headers`（http）。
+* `[[mcp.servers]]`：`name`、`transport` (`"stdio"` 或 `"http"`)、`enabled` (`true`)、`timeout_secs` (`60`，范围 `5..=600`)、`command`/`args`/`env`（stdio）或 `url`/`headers`（http）。
 * `[[cron]]`：`name`、`enabled` (`true`)、`schedule`（`"daily:HH:MM"` / `"weekday:HH:MM"` / `"every:3600s"`）、`target_session`、`prompt`、`silent` (`false`；为 `true` 时在独立 `cron:<name>` 静默执行不外发)。
 
 ## `[web]` — 联网搜索与三级抓取

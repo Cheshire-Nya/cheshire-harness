@@ -48,6 +48,7 @@ tts_auto_tagged = true
 idle_consolidate_enabled = true
 idle_consolidate_secs = 180
 idle_consolidate_min_turns = 4
+idle_consolidate_exclude_prefixes = []
 group_turn_cooldown_secs = 12
 peer_bot_ids = []
 
@@ -218,6 +219,7 @@ guest_idle_refill_secs = 300
 # name = "minecraft"
 # transport = "stdio"
 # enabled = false
+# timeout_secs = 60
 # command = "node"
 # args = ["/path/to/mineflayer-mcp/index.js"]
 

@@ -442,6 +442,11 @@ fn parse_mcp_server_updates(
             })
             .unwrap_or_default();
         let headers = merge_kv_map_preserving_secrets(&raw_headers, prev.map(|p| &p.headers));
+        let timeout_secs = obj
+            .get("timeout_secs")
+            .and_then(Value::as_u64)
+            .unwrap_or_else(|| prev.map_or(60, |p| p.timeout_secs))
+            .clamp(5, 600);
         next.push(McpServerConfig {
             name,
             transport,
@@ -451,6 +456,7 @@ fn parse_mcp_server_updates(
             env,
             url,
             headers,
+            timeout_secs,
         });
     }
     next
@@ -2537,6 +2543,7 @@ mod tests {
             env,
             url: Some("http://127.0.0.1:9000/mcp".into()),
             headers,
+            timeout_secs: 60,
         });
         cfg
     }

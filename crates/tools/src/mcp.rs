@@ -102,6 +102,7 @@ pub struct McpClient {
     name: String,
     transport: McpTransport,
     next_id: AtomicU64,
+    timeout_secs: u64,
 }
 
 impl McpClient {
@@ -147,6 +148,7 @@ impl McpClient {
             name: cfg.name.clone(),
             transport,
             next_id: AtomicU64::new(1),
+            timeout_secs: cfg.timeout_secs.clamp(5, 600),
         };
 
         // 标准 MCP 握手：initialize -> notifications/initialized
@@ -289,20 +291,41 @@ impl McpClient {
                         }
                     }
                 };
-                tokio::time::timeout(Duration::from_secs(60), read_fut)
+                tokio::time::timeout(Duration::from_secs(self.timeout_secs), read_fut)
                     .await
-                    .map_err(|_| anyhow!("MCP `{}` 调用 `{method}` 超时", self.name))??
+                    .map_err(|_| {
+                        anyhow!(
+                            "MCP `{}` 调用 `{method}` 超时（>{}s，服务端动作可能仍在后台执行）",
+                            self.name,
+                            self.timeout_secs
+                        )
+                    })??
             }
             McpTransport::Http { client, url, headers } => {
                 let mut req = client
                     .post(url)
-                    .timeout(Duration::from_secs(60))
+                    .timeout(Duration::from_secs(self.timeout_secs))
                     .header("Accept", "application/json, text/event-stream")
                     .json(&req_json);
                 for (k, v) in headers {
                     req = req.header(k, v);
                 }
-                let resp = req.send().await?;
+                let resp = req.send().await.map_err(|err| {
+                    if err.is_timeout() {
+                        anyhow!(
+                            "MCP HTTP `{}` 调用 `{method}` 超时（>{}s，服务端动作可能仍在后台执行）",
+                            self.name,
+                            self.timeout_secs
+                        )
+                    } else if err.is_connect() {
+                        anyhow!(
+                            "MCP HTTP `{}` 连接失败（{url}，请检查 MCP 服务是否在线）: {err}",
+                            self.name
+                        )
+                    } else {
+                        anyhow!("MCP HTTP `{}` 请求失败: {err}", self.name)
+                    }
+                })?;
                 let status = resp.status();
                 let text = resp.text().await.unwrap_or_default();
                 if !status.is_success() {

@@ -47,14 +47,13 @@ impl IdleConsolidator {
 
     /// 记录一轮完成的用户-助手对话，留待空闲时异步整理
     pub async fn record_turn(&self, session_id: &str, user_text: &str, assistant_text: &str) {
-        // 过滤测试/系统/自动化会话，避免把临时验收或后台任务污染进主人日常记忆与向量库
-        if session_id.starts_with("dream:")
-            || session_id.starts_with("test:")
-            || session_id.starts_with("eye-review:")
-            || session_id.starts_with("webhook:")
-            || session_id.starts_with("cron:")
-            || session_id.starts_with("reminder:")
-        {
+        let exclude = self
+            .config
+            .snapshot()
+            .await
+            .companion
+            .idle_consolidate_exclude_prefixes;
+        if is_excluded_session(session_id, &exclude) {
             return;
         }
         let u = user_text.trim();
@@ -227,6 +226,24 @@ impl IdleConsolidator {
     }
 }
 
+fn is_excluded_session(session_id: &str, extra_prefixes: &[String]) -> bool {
+    // 过滤测试/系统/自动化会话，避免把临时验收或后台任务污染进主人日常记忆与向量库
+    if session_id.starts_with("dream:")
+        || session_id.starts_with("test:")
+        || session_id.starts_with("eye-review:")
+        || session_id.starts_with("webhook:")
+        || session_id.starts_with("cron:")
+        || session_id.starts_with("reminder:")
+    {
+        return true;
+    }
+    extra_prefixes
+        .iter()
+        .map(|p| p.trim())
+        .filter(|p| !p.is_empty())
+        .any(|p| session_id.starts_with(p))
+}
+
 fn extract_json_object(raw: &str) -> Option<Value> {
     if let Ok(v) = serde_json::from_str::<Value>(raw.trim()) {
         return Some(v);
@@ -237,5 +254,21 @@ fn extract_json_object(raw: &str) -> Option<Value> {
         serde_json::from_str::<Value>(&raw[start..=end]).ok()
     } else {
         None
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn excludes_builtin_and_configured_session_prefixes() {
+        let extra = vec!["mc:".to_string(), "  ".to_string(), "bot-sync:".to_string()];
+        assert!(is_excluded_session("dream:2026-12-28", &extra));
+        assert!(is_excluded_session("cron:daily", &extra));
+        assert!(is_excluded_session("mc:survival", &extra));
+        assert!(is_excluded_session("bot-sync:room1", &extra));
+        assert!(!is_excluded_session("qqbot:c2c:user1", &extra));
+        assert!(!is_excluded_session("qqbot:group:g1", &extra));
     }
 }

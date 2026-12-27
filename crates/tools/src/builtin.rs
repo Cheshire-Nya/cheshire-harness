@@ -478,13 +478,36 @@ async fn run_shell_command(
     max_bytes: usize,
 ) -> ToolOutput {
     let mut cmd = Command::new("bash");
-    cmd.arg("-lc")
+    cmd.arg("-c")
         .arg(command)
         .current_dir(workspace)
         .envs(envs)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .kill_on_drop(true);
+    // 非登录 shell 避免每次触发 /etc/profile.d/im-config 等桌面噪声，同时补齐常用可执行路径
+    if !envs.contains_key("PATH") {
+        let mut parts: Vec<String> = std::env::var("PATH")
+            .unwrap_or_default()
+            .split(':')
+            .filter(|s| !s.is_empty())
+            .map(ToString::to_string)
+            .collect();
+        if let Ok(home) = std::env::var("HOME") {
+            for rel in [".local/bin", ".cargo/bin"] {
+                let candidate = format!("{home}/{rel}");
+                if !parts.iter().any(|p| p == &candidate) {
+                    parts.push(candidate);
+                }
+            }
+        }
+        for sys in ["/usr/local/bin", "/usr/bin", "/bin"] {
+            if !parts.iter().any(|p| p == sys) {
+                parts.push(sys.to_string());
+            }
+        }
+        cmd.env("PATH", parts.join(":"));
+    }
     #[cfg(unix)]
     {
         // 独立进程组，超时时可干净清理整个子进程树防止孤儿进程

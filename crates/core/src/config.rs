@@ -168,6 +168,9 @@ pub struct CompanionSection {
     pub idle_consolidate_secs: u64,
     #[serde(default = "default_idle_consolidate_min_turns")]
     pub idle_consolidate_min_turns: usize,
+    /// 跳过空闲异步记忆提炼与状态补记的会话 ID 前缀列表（例如 `["mc:"]`）
+    #[serde(default)]
+    pub idle_consolidate_exclude_prefixes: Vec<String>,
     /// 双 Agent 同群时的防抢话冷却秒数
     #[serde(default = "default_group_turn_cooldown_secs")]
     pub group_turn_cooldown_secs: u64,
@@ -191,6 +194,7 @@ impl Default for CompanionSection {
             idle_consolidate_enabled: false,
             idle_consolidate_secs: default_idle_consolidate_secs(),
             idle_consolidate_min_turns: default_idle_consolidate_min_turns(),
+            idle_consolidate_exclude_prefixes: Vec::new(),
             group_turn_cooldown_secs: default_group_turn_cooldown_secs(),
             peer_bot_ids: Vec::new(),
         }
@@ -544,6 +548,9 @@ pub struct McpServerConfig {
     pub url: Option<String>,
     #[serde(default)]
     pub headers: BTreeMap<String, String>,
+    /// 单次 MCP 工具调用超时（秒），默认 60s
+    #[serde(default = "default_mcp_timeout_secs")]
+    pub timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1149,6 +1156,9 @@ fn default_qqbot_intents() -> u64 {
 }
 fn default_mcp_transport() -> String {
     "stdio".to_string()
+}
+fn default_mcp_timeout_secs() -> u64 {
+    60
 }
 fn default_shell_timeout_secs() -> u64 {
     45
