@@ -127,20 +127,35 @@ impl IdleConsolidator {
         session_id: &str,
         turns: &[(String, String)],
     ) {
+        let owner_label = cfg
+            .security
+            .owner_ids
+            .first()
+            .and_then(|oid| cfg.security.user_aliases.get(oid))
+            .map(String::as_str)
+            .unwrap_or("主人");
+        let agent_name = cfg.agent.name.as_str();
+        let is_group = session_id.contains(":group:");
+
         let mut transcript = String::new();
         for (u, a) in turns {
-            transcript.push_str(&format!("用户: {u}\n助手: {a}\n"));
+            if is_group {
+                transcript.push_str(&format!("群消息: {u}\n助手({agent_name}): {a}\n"));
+            } else {
+                transcript.push_str(&format!("主人({owner_label}): {u}\n助手({agent_name}): {a}\n"));
+            }
         }
 
         let prompt = format!(
-            "请以严格 JSON 格式总结下面这段刚结束的对话（不要输出任何额外解释）：\n\
-            {{\"memory_facts\":[\"值得长期记住的新事实/约定/偏好，没有就空数组\"],\
-            \"state_kind\":\"deep|care|sincere|perfunctory|fight|none\"}}\n\n\
-            对话片段：\n{transcript}"
+            "身份说明：本段对话中，助手本人是「{agent_name}」，主人是「{owner_label}」（若消息含[群成员标识]则严格按标识区分谁说的）。\n请以严格 JSON 格式总结下面这段刚结束的对话（不要输出任何额外解释）：\n\
+            {{\"memory_facts\":[\"仅限明确确认的客观新事实、正式约定或稳定长期偏好\"],\
+            \"state_kind\":\"deep|care|sincere|perfunctory|fight|none\"}}\n\
+严格约束：\n1. 严禁颠倒「{agent_name}」与「{owner_label}」的人称、自称或称呼；\n2. 严禁把口误、玩笑、调侃、单轮误会、临时叮嘱（如「别喊哑嗓子」「记得喝水」）或称呼猜测当成既成事实或长期偏好写入；\n3. 若对话只是普通闲聊或没有明确稳定的新事实，memory_facts 必须返回 []。\n\n\
+对话片段：\n{transcript}"
         );
 
         let mut llm_cfg = cfg.llm.clone();
-        llm_cfg.max_tokens = 384;
+        llm_cfg.max_tokens = 640;
         llm_cfg.temperature = Some(0.1);
         let messages = vec![
             json!({ "role": "system", "content": "你是后台记忆与情绪状态归档助手，只输出一行合法 JSON。" }),

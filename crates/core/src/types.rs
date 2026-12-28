@@ -254,6 +254,12 @@ impl ChatMessage {
                 };
                 obj.insert("reasoning_content".to_string(), Value::String(rc.to_string()));
             }
+        } else if self.role == Role::Assistant
+            && include_reasoning_content
+            && let Some(rc) = self.reasoning_content.as_deref()
+            && !rc.trim().is_empty()
+        {
+            obj.insert("reasoning_content".to_string(), Value::String(rc.to_string()));
         }
         if let Some(id) = &self.tool_call_id {
             obj.insert("tool_call_id".to_string(), Value::String(id.clone()));
@@ -649,4 +655,36 @@ pub trait SecurityStore: Send + Sync {
     async fn set_known_user_alias(&self, user_id: &str, alias: &str) -> Result<()>;
     async fn record_security_audit(&self, rec: &SecurityAuditRecord) -> Result<()>;
     async fn list_security_audits(&self, limit: usize) -> Result<Vec<SecurityAuditRecord>>;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preserves_non_empty_reasoning_content_for_text_and_tool_messages() {
+        let txt_msg = ChatMessage::assistant("回复正文".into(), Some("思考过程".into()), vec![]);
+        let with_rc = txt_msg.to_openai_json_with_reasoning(None, true);
+        assert_eq!(with_rc["reasoning_content"], "思考过程");
+        let without_rc = txt_msg.to_openai_json_with_reasoning(None, false);
+        assert!(without_rc.get("reasoning_content").is_none());
+
+        let blank_msg = ChatMessage::assistant("回复正文".into(), Some("   ".into()), vec![]);
+        let blank_json = blank_msg.to_openai_json_with_reasoning(None, true);
+        assert!(blank_json.get("reasoning_content").is_none());
+
+        let tool_msg = ChatMessage::assistant(
+            String::new(),
+            Some("工具思考".into()),
+            vec![ToolCall {
+                id: "call_1".into(),
+                name: "demo".into(),
+                arguments: "{}".into(),
+            }],
+        );
+        let t_with = tool_msg.to_openai_json_with_reasoning(None, true);
+        assert_eq!(t_with["reasoning_content"], "工具思考");
+        let t_without = tool_msg.to_openai_json_with_reasoning(None, false);
+        assert_eq!(t_without["reasoning_content"], "");
+    }
 }

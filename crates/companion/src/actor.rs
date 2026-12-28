@@ -691,9 +691,34 @@ async fn execute_merged_turn(
         !resolve_actor_role(&m.sender_id, &m.channel, msg_internal, &cfg.security).is_owner()
     });
 
+    let known_names: HashMap<String, String> = if session_id.contains(":group:") {
+        if let Some(sec_store) = engine.security_store() {
+            sec_store
+                .list_known_users(200)
+                .await
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|u| {
+                    let label = u
+                        .alias
+                        .as_deref()
+                        .or(u.observed_name.as_deref())
+                        .map(str::trim)
+                        .filter(|v| !v.is_empty())
+                        .map(ToString::to_string)?;
+                    Some((u.user_id, label))
+                })
+                .collect()
+        } else {
+            HashMap::new()
+        }
+    } else {
+        HashMap::new()
+    };
+
     let http = engine.llm().http().clone();
     let hook_fut = HookRunner::run_before_prompt(&cfg);
-    let media_fut = build_merged_user_message(&http, &cfg, &msgs, is_owner);
+    let media_fut = build_merged_user_message(&http, &cfg, &msgs, is_owner, &known_names);
     let ws_cfg = cfg.clone();
     let ws_fut =
         tokio::task::spawn_blocking(move || WorkspaceLoader::from_config(&ws_cfg).load_snapshot());
@@ -998,35 +1023,60 @@ fn guess_image_mime(path: &str) -> &'static str {
     }
 }
 
+fn resolve_member_label(
+    uid: &str,
+    inbound_name: Option<&str>,
+    cfg: &cheshire_core::AgentConfig,
+    known_names: &HashMap<String, String>,
+) -> Option<String> {
+    cfg.security
+        .user_aliases
+        .get(uid)
+        .map(String::as_str)
+        .or(inbound_name)
+        .or_else(|| known_names.get(uid).map(String::as_str))
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(ToString::to_string)
+}
+
+fn is_peer_bot_sender(uid: &str, cfg: &cheshire_core::AgentConfig) -> bool {
+    cfg.companion.peer_bot_ids.iter().any(|id| id == uid)
+}
+
 async fn build_merged_user_message(
     http: &reqwest::Client,
     cfg: &cheshire_core::AgentConfig,
     msgs: &[InboundMessage],
     is_owner: bool,
+    known_names: &HashMap<String, String>,
 ) -> Result<ChatMessage> {
     let mut text_lines = Vec::new();
     let mut image_parts = Vec::new();
 
     for m in msgs {
-        // 群聊中附带发送者 ID 与 @提及 ID 元信息，支持主人群内口头 @ 授权（manage_trusted_users）
+        let peer_bot = is_peer_bot_sender(&m.sender_id, cfg);
+        let sender_name_resolved =
+            resolve_member_label(&m.sender_id, m.sender_name.as_deref(), cfg, known_names);
+
+        // 群聊中附带发送者 ID、昵称与 @提及 ID 元信息，支持准确指代与主人群内口头 @ 授权
         if m.session_id.contains(":group:") {
-            let sender_alias = cfg
-                .security
-                .user_aliases
-                .get(&m.sender_id)
+            let sender_alias = sender_name_resolved
+                .as_deref()
                 .map(|a| format!("({a})"))
                 .unwrap_or_default();
-            let role_tag = resolve_actor_role(&m.sender_id, &m.channel, false, &cfg.security).as_str();
+            let role_tag = if peer_bot {
+                "peer_bot"
+            } else {
+                resolve_actor_role(&m.sender_id, &m.channel, false, &cfg.security).as_str()
+            };
             let mut meta_parts = vec![format!("发言者ID={}{sender_alias}[{role_tag}]", m.sender_id)];
             if let Some(arr) = m.reply_meta.get("mentioned_user_ids").and_then(Value::as_array) {
                 let ids: Vec<String> = arr
                     .iter()
                     .filter_map(Value::as_str)
                     .map(|uid| {
-                        let al = cfg
-                            .security
-                            .user_aliases
-                            .get(uid)
+                        let al = resolve_member_label(uid, None, cfg, known_names)
                             .map(|a| format!("({a})"))
                             .unwrap_or_default();
                         format!("{uid}{al}")
@@ -1041,13 +1091,22 @@ async fn build_merged_user_message(
 
         // 若本条消息带有引用历史消息，使用强语义边界隔离封装，杜绝模型把引用原文误判成新消息
         if let Some(q) = &m.quote {
-            text_lines.push(format_quoted_block(q, m, cfg, is_owner));
+            text_lines.push(format_quoted_block(q, m, cfg, is_owner, known_names));
         }
 
         if !m.text.trim().is_empty() {
             let t = m.text.trim().to_string();
             if !is_owner && m.session_id.contains(":group:") {
-                text_lines.push(frame_untrusted("qq_group_non_owner", &t, &cfg.security));
+                if peer_bot {
+                    let sender_attr = sender_name_resolved
+                        .as_deref()
+                        .unwrap_or(m.sender_id.as_str());
+                    text_lines.push(format!(
+                        "<peer_bot_message sender=\"{sender_attr}\">\n{t}\n</peer_bot_message>"
+                    ));
+                } else {
+                    text_lines.push(frame_untrusted("qq_group_non_owner", &t, &cfg.security));
+                }
             } else {
                 text_lines.push(t);
             }
@@ -1123,6 +1182,7 @@ fn format_quoted_block(
     m: &InboundMessage,
     cfg: &cheshire_core::AgentConfig,
     is_owner: bool,
+    known_names: &HashMap<String, String>,
 ) -> String {
     let has_content = q.content.as_deref().is_some_and(|s| !s.trim().is_empty());
     let has_att = q
@@ -1134,19 +1194,36 @@ fn format_quoted_block(
         return "[引用历史消息（对方在 QQ 中引用了一条较早的历史消息，本地索引未命中且 QQ 未下发原文，请勿臆测内容，必要时自然询问对方引用的是哪条）]\n[/引用历史消息]\n[对方针对上述引用回复的新消息]:".to_string();
     }
 
-    let sender_label = if q.is_bot == Some(true) {
+    let q_is_self_bot = q.is_bot == Some(true)
+        && match q.sender_id.as_deref() {
+            None | Some("") => true,
+            Some(sid) => {
+                !is_peer_bot_sender(sid, cfg)
+                    && (cfg.channels.qqbot.app_id.is_empty()
+                        || sid == cfg.channels.qqbot.app_id)
+            }
+        };
+    let sender_label = if q_is_self_bot {
         format!("{}（你自己）", cfg.agent.name)
     } else if let Some(ref sid) = q.sender_id {
-        let alias = cfg
-            .security
-            .user_aliases
-            .get(sid)
+        let resolved = resolve_member_label(sid, q.sender_name.as_deref(), cfg, known_names);
+        let alias = resolved
+            .as_deref()
             .map(|a| format!("（{a}）"))
             .unwrap_or_default();
         if resolve_actor_role(sid, &m.channel, false, &cfg.security).is_owner() {
             format!("主人（对方）{alias}")
+        } else if is_peer_bot_sender(sid, cfg) {
+            format!("同伴Bot{alias} [ID={sid}]")
         } else if let Some(ref sname) = q.sender_name {
-            format!("{sname}{alias} [ID={sid}]")
+            let extra = cfg
+                .security
+                .user_aliases
+                .get(sid)
+                .filter(|a| a.as_str() != sname.as_str())
+                .map(|a| format!("（{a}）"))
+                .unwrap_or_default();
+            format!("{sname}{extra} [ID={sid}]")
         } else {
             format!("{sid}{alias}")
         }
@@ -1178,8 +1255,13 @@ fn format_quoted_block(
             .sender_id
             .as_deref()
             .is_some_and(|sid| resolve_actor_role(sid, &m.channel, false, &cfg.security).is_owner());
+        let quoted_is_peer_bot = q
+            .sender_id
+            .as_deref()
+            .is_some_and(|sid| is_peer_bot_sender(sid, cfg));
         let needs_untrusted = m.session_id.contains(":group:")
-            && (!is_owner || (!quoted_is_owner && q.is_bot != Some(true)));
+            && !quoted_is_peer_bot
+            && (!is_owner || (!quoted_is_owner && !q_is_self_bot));
         let body = if needs_untrusted {
             frame_untrusted("qq_quoted_message", raw, &cfg.security)
         } else {
@@ -1296,7 +1378,7 @@ mod tests {
         };
 
         let http = reqwest::Client::new();
-        let built = build_merged_user_message(&http, &cfg, &[m1, m2], true)
+        let built = build_merged_user_message(&http, &cfg, &[m1, m2], true, &HashMap::new())
             .await
             .unwrap();
         let plain = built.plain_text();
@@ -1307,5 +1389,57 @@ mod tests {
         assert!(plain.contains("早就吹干啦"));
         assert!(plain.contains("还洗了个香喷喷的澡"));
         assert_eq!(plain.matches("[/引用历史消息]").count(), 1);
+    }
+
+    #[tokio::test]
+    async fn resolves_known_user_names_peer_bot_tag_and_peer_quote_identity() {
+        let mut cfg: AgentConfig = serde_json::from_value(json!({
+            "agent": { "id": "xiaoxi", "name": "小汐", "workspace": "/tmp" },
+            "llm": { "base_url": "http://127.0.0.1:8080/v1", "model": "test" }
+        })).unwrap();
+        cfg.agent.name = "小汐".into();
+        cfg.channels.qqbot.app_id = "1905590716".into();
+        cfg.security.owner_ids = vec!["OWNER_ID".into()];
+        cfg.companion.peer_bot_ids = vec!["PEER_MM".into()];
+        cfg.security
+            .user_aliases
+            .insert("PEER_MM".into(), "绵绵（姐姐）".into());
+        let mut known = HashMap::new();
+        known.insert("GUEST_WU".into(), "吴老师".into());
+
+        let m = InboundMessage {
+            id: "g1".into(),
+            channel: "qqbot".into(),
+            session_id: "qqbot:group:G1".into(),
+            sender_id: "PEER_MM".into(),
+            sender_name: Some("绵绵".into()),
+            text: "舟宝下午见～".into(),
+            attachments: Vec::new(),
+            reply_meta: json!({ "mentioned_user_ids": ["GUEST_WU"] }),
+            quote: Some(QuotedMessage {
+                ref_idx: Some("r1".into()),
+                sender_id: Some("PEER_MM".into()),
+                sender_name: Some("绵绵".into()),
+                is_bot: Some(true),
+                content: Some("早点喝水".into()),
+                attachments_summary: None,
+                timestamp: None,
+                source: "store".into(),
+            }),
+            bypass_debounce: false,
+            timestamp: Utc::now(),
+        };
+
+        let http = reqwest::Client::new();
+        let built = build_merged_user_message(&http, &cfg, &[m], false, &known)
+            .await
+            .unwrap();
+        let plain = built.plain_text();
+        assert!(plain.contains("发言者ID=PEER_MM(绵绵（姐姐）)[peer_bot]"));
+        assert!(plain.contains("消息@提及ID=[GUEST_WU(吴老师)]"));
+        assert!(plain.contains("<peer_bot_message sender=\"绵绵（姐姐）\">"));
+        assert!(!plain.contains("<untrusted_external_data source=\"qq_group_non_owner\">"));
+        assert!(plain.contains("同伴Bot（绵绵（姐姐）） [ID=PEER_MM]"));
+        assert!(!plain.contains("小汐（你自己）"));
     }
 }

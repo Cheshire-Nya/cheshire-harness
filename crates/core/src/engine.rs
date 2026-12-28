@@ -470,13 +470,23 @@ impl AgentEngine {
             }
         }
 
+        let owner_label = cfg
+            .security
+            .owner_ids
+            .first()
+            .and_then(|oid| cfg.security.user_aliases.get(oid))
+            .map(String::as_str)
+            .unwrap_or("主人");
+        let agent_name = cfg.agent.name.as_str();
         let mut llm_cfg = cfg.llm.clone();
-        llm_cfg.max_tokens = 384;
+        llm_cfg.max_tokens = 768;
         llm_cfg.temperature = Some(0.2);
         let messages = vec![
             json!({
                 "role": "system",
-                "content": "你是对话上下文压缩助手。请把给定较早对话浓缩成 150~260 字中文「前情提要」，保留：核心话题、已达成的约定/决定、情绪氛围、未完待办与关键人名/路径/结论。直接输出精炼摘要，不要废话。"
+                "content": format!(
+                    "你是对话上下文压缩助手。本会话中「助手」是{agent_name}，「用户」通常是主人（{owner_label}；若原文带[群成员标识]则按标识区分发言者）。请把给定较早对话浓缩成 150~260 字中文「前情提要」，保留：核心话题、明确达成的约定/决定、情绪氛围、未完待办与关键人名/路径/结论。严格禁止颠倒{agent_name}与{owner_label}的人称/自称/称呼，禁止把玩笑、口误、单轮误会或未确认猜测写成既成事实。直接输出精炼摘要，不要废话。"
+                )
             }),
             json!({
                 "role": "user",
