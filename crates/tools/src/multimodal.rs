@@ -25,8 +25,9 @@ pub fn build_multimodal_tools(
     http: Client,
     telemetry: Arc<TelemetryHub>,
     compute_guard: Arc<ComputeGuard>,
+    include_comfy: bool,
 ) -> Vec<Arc<dyn ToolHandler>> {
-    vec![
+    let mut tools: Vec<Arc<dyn ToolHandler>> = vec![
         Arc::new(ViewImageTool {
             config: Arc::clone(&config),
             http: http.clone(),
@@ -39,13 +40,16 @@ pub fn build_multimodal_tools(
             config: Arc::clone(&config),
             http: http.clone(),
         }),
-        Arc::new(ComfyGenerateTool {
+    ];
+    if include_comfy {
+        tools.push(Arc::new(ComfyGenerateTool {
             config,
             http,
             telemetry,
             compute_guard,
-        }),
-    ]
+        }));
+    }
+    tools
 }
 
 fn resolve_image_path(cfg: &AgentConfig, raw: &str) -> PathBuf {

@@ -328,7 +328,7 @@ pub fn parse_reply_and_split_with_mode(
         }
     }
 
-    if !cfg.bubble_split || effective_text.contains("```") || cfg.bubble_max_count <= 1 {
+    if !cfg.bubble_split || effective_text.contains("```") || cfg.bubble_max_count == 1 {
         return ParsedReply {
             bubbles: vec![effective_text],
             voices,
@@ -366,7 +366,12 @@ pub fn parse_reply_and_split_with_mode(
         }
     };
 
-    let max_n = cfg.bubble_max_count.max(1);
+    const HARD_BUBBLE_SAFETY_CAP: usize = 24;
+    let max_n = if cfg.bubble_max_count == 0 {
+        HARD_BUBBLE_SAFETY_CAP
+    } else {
+        cfg.bubble_max_count
+    };
     if bubbles.len() > max_n {
         let tail = bubbles.split_off(max_n - 1).join("\n");
         bubbles.push(tail);
@@ -379,6 +384,22 @@ pub fn parse_reply_and_split_with_mode(
         images,
         is_silent: false,
     }
+}
+
+/// 根据已流式发出的气泡原文列表，精确剔除 `bubbles` 前缀中已发出的段落。
+/// 相比按数量 `skip(n)`，当多步工具调用后最终回复不再包含首步过渡文本时，绝不会误吞新回复的前几条气泡。
+pub fn remaining_bubbles_after_stream(
+    bubbles: &[String],
+    streamed_texts: &[String],
+) -> Vec<String> {
+    let mut matched = 0usize;
+    while matched < bubbles.len()
+        && matched < streamed_texts.len()
+        && bubbles[matched].trim() == streamed_texts[matched].trim()
+    {
+        matched += 1;
+    }
+    bubbles[matched..].to_vec()
 }
 
 /// 根据下一条气泡字数计算自然打字节拍延迟（毫秒）
@@ -493,6 +514,58 @@ mod tests {
         assert_eq!(
             mixed.audio_files,
             vec!["outputs/tts/a.wav", "outputs/tts/c.mp3", "outputs/tts/b.ogg"]
+        );
+    }
+
+    #[test]
+    fn bubble_max_count_zero_splits_all_without_tail_merge() {
+        let mut cfg = CompanionSection::default();
+        cfg.bubble_max_count = 0;
+        let raw = "哈？\n\n（耳朵红）\n\n……你还真说得出口\n\n行吧\n\n等着\n\n来了\n\n看吧\n\n满意了没";
+        let parsed = parse_reply_and_split(raw, &cfg);
+        assert_eq!(parsed.bubbles.len(), 8);
+        assert_eq!(parsed.bubbles[7], "满意了没");
+
+        // bubble_max_count = 1 显式关闭拆分
+        cfg.bubble_max_count = 1;
+        let single = parse_reply_and_split(raw, &cfg);
+        assert_eq!(single.bubbles.len(), 1);
+
+        // bubble_max_count = 4 保留既有上限合并语义
+        cfg.bubble_max_count = 4;
+        let capped = parse_reply_and_split(raw, &cfg);
+        assert_eq!(capped.bubbles.len(), 4);
+        assert!(capped.bubbles[3].contains("满意了没"));
+    }
+
+    #[test]
+    fn remaining_bubbles_after_stream_never_swallows_post_tool_replies() {
+        // 单步或已合并的多步：精确跳过前缀已流式发出的 3 条
+        let all: Vec<String> = ["哈？", "（耳朵红）", "等着", "来了", "看吧"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let streamed: Vec<String> = ["哈？", "（耳朵红）", "等着"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        assert_eq!(
+            remaining_bubbles_after_stream(&all, &streamed),
+            vec!["来了".to_string(), "看吧".to_string()]
+        );
+
+        // 多步工具调用且未合并首步过渡文本：绝不能按数量 skip 吞掉新回复
+        let post_tool: Vec<String> = ["查到了", "今天下雨", "记得带伞"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let pre_tool_streamed: Vec<String> = ["嗯", "我查一下"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        assert_eq!(
+            remaining_bubbles_after_stream(&post_tool, &pre_tool_streamed),
+            post_tool
         );
     }
 }

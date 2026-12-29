@@ -69,10 +69,11 @@ impl JobManager {
         self.jobs.read().await.values().cloned().collect()
     }
 
-    pub fn build_tools(self: &Arc<Self>) -> Vec<Arc<dyn ToolHandler>> {
+    pub fn build_tools(self: &Arc<Self>, include_comfy: bool) -> Vec<Arc<dyn ToolHandler>> {
         vec![
             Arc::new(SpawnBackgroundTaskTool {
                 manager: Arc::clone(self),
+                include_comfy,
             }),
             Arc::new(ListBackgroundTasksTool {
                 manager: Arc::clone(self),
@@ -287,20 +288,34 @@ async fn run_job_inner(
 
 struct SpawnBackgroundTaskTool {
     manager: Arc<JobManager>,
+    include_comfy: bool,
 }
 
 #[async_trait]
 impl ToolHandler for SpawnBackgroundTaskTool {
     fn definition(&self) -> ToolDefinition {
+        let (desc, types, params_desc) = if self.include_comfy {
+            (
+                "将耗时的重活（shell 长命令 / vl4b_batch 批量识图 / comfy_generate 生图）放入后台异步执行，立即返回 job_id 不阻塞当前聊天；跑完后系统会自动回传结果提醒你汇报。",
+                json!(["shell", "vl4b_batch", "comfy_generate"]),
+                "任务参数（shell: {command}; vl4b_batch: {image_paths, prompt}; comfy_generate: {prompt, ...}）",
+            )
+        } else {
+            (
+                "将耗时的重活（shell 长命令 / vl4b_batch 批量识图）放入后台异步执行，立即返回 job_id 不阻塞当前聊天；跑完后系统会自动回传结果提醒你汇报。",
+                json!(["shell", "vl4b_batch"]),
+                "任务参数（shell: {command}; vl4b_batch: {image_paths, prompt}）",
+            )
+        };
         ToolDefinition {
             name: "spawn_background_task".into(),
-            description: "将耗时的重活（shell 长命令 / vl4b_batch 批量识图 / comfy_generate 生图）放入后台异步执行，立即返回 job_id 不阻塞当前聊天；跑完后系统会自动回传结果提醒你汇报。".into(),
+            description: desc.into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
-                    "task_type": { "type": "string", "enum": ["shell", "vl4b_batch", "comfy_generate"] },
+                    "task_type": { "type": "string", "enum": types },
                     "description": { "type": "string", "description": "简短任务说明" },
-                    "params": { "type": "object", "description": "任务参数（shell: {command}; vl4b_batch: {image_paths, prompt}; comfy_generate: {prompt, ...}）" }
+                    "params": { "type": "object", "description": params_desc }
                 },
                 "required": ["task_type", "description", "params"]
             }),
@@ -312,6 +327,9 @@ impl ToolHandler for SpawnBackgroundTaskTool {
         let Some(task_type) = args.get("task_type").and_then(Value::as_str) else {
             return ToolOutput::err("缺少参数 task_type");
         };
+        if task_type == "comfy_generate" && !self.include_comfy {
+            return ToolOutput::err("当前实例未启用直连 comfy_generate，请改用工作区生图技能或 shell 后台任务。");
+        }
         let description = args
             .get("description")
             .and_then(Value::as_str)

@@ -127,12 +127,18 @@ async fn build_stack(config_path: PathBuf) -> Result<RuntimeBundle> {
             llm.http().clone(),
         ))
         .await;
+    let has_comfy = cfg
+        .multimodal
+        .comfy_url
+        .as_deref()
+        .is_some_and(|s| !s.trim().is_empty());
     registry
         .register_many(build_multimodal_tools(
             Arc::clone(&config_store),
             llm.http().clone(),
             Arc::clone(&telemetry),
             Arc::clone(&compute_guard),
+            has_comfy,
         ))
         .await;
     registry
@@ -156,7 +162,7 @@ async fn build_stack(config_path: PathBuf) -> Result<RuntimeBundle> {
             memory.clone(),
         ))
         .await;
-    registry.register_many(jobs.build_tools()).await;
+    registry.register_many(jobs.build_tools(has_comfy)).await;
 
     let mcp_mgr = McpManager::connect_and_register(&cfg.mcp.servers, &registry, llm.http().clone()).await;
 

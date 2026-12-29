@@ -780,7 +780,7 @@ pub async fn handle_patch_full_config(
                     cfg.companion.bubble_max_delay_ms = v.clamp(cfg.companion.bubble_min_delay_ms, 10_000);
                 }
                 if let Some(v) = c.get("bubble_max_count").and_then(Value::as_u64) {
-                    cfg.companion.bubble_max_count = (v as usize).clamp(1, 10);
+                    cfg.companion.bubble_max_count = (v as usize).min(20);
                 }
                 if let Some(v) = c.get("tts_auto_tagged").and_then(Value::as_bool) {
                     cfg.companion.tts_auto_tagged = v;

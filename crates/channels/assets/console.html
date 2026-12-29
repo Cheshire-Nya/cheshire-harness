@@ -1377,7 +1377,7 @@ audio { width: 100%; height: 32px; margin-top: 6px; }
               <div class="field"><label>连发合并上限 (debounce_max_ms)</label><input id="cDebMax" type="number" step="1000" /></div>
               <div class="field"><label>气泡最小间隔 (bubble_min_delay_ms)</label><input id="cBubMin" type="number" step="50" /></div>
               <div class="field"><label>气泡最大间隔 (bubble_max_delay_ms)</label><input id="cBubMax" type="number" step="50" /></div>
-              <div class="field"><label>单轮最大气泡数 (bubble_max_count)</label><input id="cBubCnt" type="number" min="1" max="10" /></div>
+              <div class="field"><label>单轮最大气泡数 (bubble_max_count，0=全拆不合并)</label><input id="cBubCnt" type="number" min="0" max="20" /></div>
               <div class="field"><label>群聊防抢话冷却 (group_turn_cooldown_secs)</label><input id="cGrpCool" type="number" min="0" max="120" /></div>
               <div class="field"><label>空闲提炼静默时间 (idle_consolidate_secs)</label><input id="cIdleSec" type="number" min="30" max="3600" /></div>
               <div class="field"><label>空闲提炼最少轮次 (idle_consolidate_min_turns)</label><input id="cIdleTurns" type="number" min="1" max="50" /></div>
@@ -2349,7 +2349,7 @@ async function refreshConfig() {
     document.getElementById('cDebMax').value = cp.debounce_max_ms ?? 30000;
     document.getElementById('cBubMin').value = cp.bubble_min_delay_ms ?? 350;
     document.getElementById('cBubMax').value = cp.bubble_max_delay_ms ?? 1100;
-    document.getElementById('cBubCnt').value = cp.bubble_max_count ?? 4;
+    document.getElementById('cBubCnt').value = cp.bubble_max_count ?? 10;
     document.getElementById('cGrpCool').value = cp.group_turn_cooldown_secs ?? 12;
     document.getElementById('cIdleSec').value = cp.idle_consolidate_secs ?? 180;
     document.getElementById('cIdleTurns').value = cp.idle_consolidate_min_turns ?? 4;

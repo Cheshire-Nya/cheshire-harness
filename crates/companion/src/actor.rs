@@ -7,7 +7,7 @@ use crate::hooks::HookRunner;
 use crate::idle::IdleConsolidator;
 use crate::pacer::{
     compute_bubble_delay_ms, is_standalone_silent_token, parse_reply_and_split,
-    parse_reply_and_split_with_mode,
+    parse_reply_and_split_with_mode, remaining_bubbles_after_stream,
 };
 use anyhow::{Result, anyhow};
 use async_trait::async_trait;
@@ -758,9 +758,11 @@ async fn execute_merged_turn(
     // 若启用边生成边吐气泡（stream_bubbles）且存在外部 Sink，则在 SSE 中实时切出首段气泡立刻发出！
     // 心跳唤醒轮次禁用提前抢发，确保完整判定非静默后再外发。
     let streamed_count = Arc::new(AtomicUsize::new(0));
+    let streamed_texts: Arc<std::sync::Mutex<Vec<String>>> = Arc::new(std::sync::Mutex::new(Vec::new()));
     let (engine_tx, bubble_task) = if let Some(ref active_sink) = sink
         && cfg.companion.stream_bubbles
         && cfg.companion.bubble_split
+        && cfg.companion.bubble_max_count != 1
         && !is_heartbeat
     {
         let (tx, mut rx) = mpsc::unbounded_channel::<EngineEvent>();
@@ -769,7 +771,12 @@ async fn execute_merged_turn(
         let meta_c = reply_meta.clone();
         let committed_c = Arc::clone(&side_effect_committed);
         let sent_cnt = Arc::clone(&streamed_count);
-        let max_early = cfg.companion.bubble_max_count.saturating_sub(1).max(1);
+        let sent_texts = Arc::clone(&streamed_texts);
+        let max_early = if cfg.companion.bubble_max_count == 0 {
+            23
+        } else {
+            cfg.companion.bubble_max_count.saturating_sub(1).max(1)
+        };
         let forward_tx = caller_stream_tx.clone();
 
         let task = tokio::spawn(async move {
@@ -835,6 +842,9 @@ async fn execute_merged_turn(
                             committed_c.store(true, Ordering::SeqCst);
                             if sink_c.send_text(&sid_c, &para, &meta_c).await.is_ok() {
                                 sent_cnt.fetch_add(1, Ordering::SeqCst);
+                                if let Ok(mut guard) = sent_texts.lock() {
+                                    guard.push(para);
+                                }
                             }
                         }
                     }
@@ -946,11 +956,16 @@ async fn execute_merged_turn(
         }
     }
 
-    // 出站发送剩余尚未流式发出的气泡、图片与语音
-    let already_sent = streamed_count.load(Ordering::SeqCst);
+    // 出站发送剩余尚未流式发出的气泡、图片与语音（基于已发原文精确去重，防止多步工具调用后误吞新正文）
+    let streamed_snapshot = streamed_texts
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let already_sent = streamed_snapshot.len();
+    let remaining_bubbles = remaining_bubbles_after_stream(&parsed.bubbles, &streamed_snapshot);
     if let Some(sink) = sink {
-        for (idx, bubble) in parsed.bubbles.iter().enumerate().skip(already_sent) {
-            if idx > already_sent || already_sent > 0 {
+        for (idx, bubble) in remaining_bubbles.iter().enumerate() {
+            if idx > 0 || already_sent > 0 {
                 let delay = compute_bubble_delay_ms(bubble, &cfg.companion);
                 tokio::time::sleep(Duration::from_millis(delay)).await;
             }

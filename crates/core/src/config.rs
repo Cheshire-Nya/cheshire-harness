@@ -153,6 +153,7 @@ pub struct CompanionSection {
     pub bubble_min_delay_ms: u64,
     #[serde(default = "default_bubble_max_delay_ms")]
     pub bubble_max_delay_ms: u64,
+    /// 单轮最大气泡数：0=按自然空行全拆不强行合并尾段（内置防刷屏保护上限 24）；1=单条不拆；>=2=最多拆 N 条
     #[serde(default = "default_bubble_max_count")]
     pub bubble_max_count: usize,
     /// 自动解析 `<voice instruct="...">...</voice>` 情绪语音标签
@@ -1107,7 +1108,7 @@ fn default_bubble_max_delay_ms() -> u64 {
     1100
 }
 fn default_bubble_max_count() -> usize {
-    4
+    10
 }
 fn default_hook_timeout_secs() -> u64 {
     15
