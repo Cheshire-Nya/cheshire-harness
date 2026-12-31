@@ -672,11 +672,31 @@ impl AgentEngine {
         let mut send_message_previews: Vec<String> = Vec::new();
         let mut intermediate_steps: Vec<(String, Vec<String>)> = Vec::new();
 
-        for step in 0..max_steps {
+        for step in 0..=max_steps {
             steps = step + 1;
+            let force_final_text = step == max_steps;
             if ctx.cancel.is_cancelled() && !ctx.side_effect_committed.load(Ordering::SeqCst) {
                 interrupted = true;
                 break;
+            }
+
+            let mut extra_ephemeral_blocks = if step == 0 {
+                ctx.extra_ephemeral_blocks.clone()
+            } else {
+                Vec::new()
+            };
+            if force_final_text {
+                warn!(
+                    session_id = %ctx.session_id,
+                    max_steps,
+                    "达到 max_tool_steps 上限，执行无工具收尾回复"
+                );
+                extra_ephemeral_blocks.push((
+                    "tool_step_budget_exhausted".into(),
+                    format!(
+                        "已达到本轮工具调用步数上限（{max_steps} 步），工具已禁用。请勿再调用任何工具，直接基于目前已获取的信息给出自然、如实的最终回复（若操作尚未全部完成请如实说明进展，切勿假装已完成）。"
+                    ),
+                ));
             }
 
             let tail = DynamicTail {
@@ -686,11 +706,7 @@ impl AgentEngine {
                 sender_label: ctx.sender_label.clone(),
                 hook_state_snapshot: ctx.hook_state_snapshot.clone(),
                 recall_hits: if step == 0 { recall_hits.clone() } else { Vec::new() },
-                extra_ephemeral_blocks: if step == 0 {
-                    ctx.extra_ephemeral_blocks.clone()
-                } else {
-                    Vec::new()
-                },
+                extra_ephemeral_blocks,
                 awareness_items: if step == 0 {
                     awareness_items.clone()
                 } else {
@@ -744,12 +760,18 @@ impl AgentEngine {
                 ctx.cancel.clone()
             };
 
+            let step_tools = if force_final_text {
+                &[][..]
+            } else {
+                &tool_defs[..]
+            };
+
             let resp = self
                 .llm
                 .stream_chat(
                     &cfg.llm,
                     compiled.messages,
-                    &tool_defs,
+                    step_tools,
                     step_cancel,
                     Some(llm_tx),
                 )
@@ -807,10 +829,27 @@ impl AgentEngine {
                 user_persisted = true;
             }
 
+            // 防止强制收尾步仍吐出未执行的悬空 tool_calls 污染会话历史
+            let (assistant_text, persisted_tool_calls) = if force_final_text && !resp.tool_calls.is_empty() {
+                let text = if resp.content.trim().is_empty() {
+                    "[本轮操作步数已达上限，部分步骤尚未完成]".to_string()
+                } else {
+                    resp.content.clone()
+                };
+                (text, Vec::new())
+            } else if force_final_text && resp.content.trim().is_empty() {
+                (
+                    "[本轮操作步数已达上限，部分步骤尚未完成]".to_string(),
+                    Vec::new(),
+                )
+            } else {
+                (resp.content.clone(), resp.tool_calls.clone())
+            };
+
             let assistant_msg = ChatMessage::assistant(
-                resp.content.clone(),
+                assistant_text.clone(),
                 resp.reasoning_content.clone(),
-                resp.tool_calls.clone(),
+                persisted_tool_calls,
             );
             history.push(assistant_msg.clone());
             self.store
@@ -818,8 +857,8 @@ impl AgentEngine {
                 .await?;
             appended_msg_ids.push(assistant_msg.id.clone());
 
-            if resp.tool_calls.is_empty() {
-                final_reply = resp.content;
+            if force_final_text || resp.tool_calls.is_empty() {
+                final_reply = assistant_text;
                 break;
             }
 
@@ -1128,11 +1167,6 @@ impl AgentEngine {
                 history.push(tool_msg.clone());
                 self.store.append_message(&ctx.session_id, &tool_msg).await?;
                 appended_msg_ids.push(tool_msg.id.clone());
-            }
-
-            if step + 1 == max_steps {
-                warn!(session_id = %ctx.session_id, "达到 max_tool_steps 上限，终止工具循环");
-                final_reply = resp.content;
             }
         }
 
