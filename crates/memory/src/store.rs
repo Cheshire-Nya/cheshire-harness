@@ -1145,6 +1145,46 @@ impl MessageRefStore for SqliteMemoryStore {
         Ok(None)
     }
 
+    async fn list_recent_message_refs(
+        &self,
+        session_id: &str,
+        limit: usize,
+        since: Option<DateTime<Utc>>,
+    ) -> Result<Vec<MessageRefRecord>> {
+        let sid = session_id.trim();
+        if sid.is_empty() || limit == 0 {
+            return Ok(Vec::new());
+        }
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("DB 锁污染"))?;
+        let mut out = Vec::new();
+        if let Some(since_ts) = since {
+            let since_str = since_ts.to_rfc3339();
+            let mut stmt = conn.prepare(
+                "SELECT ref_idx, message_id, session_id, sender_id, sender_name, is_bot, content, attachments_summary, created_at
+                 FROM qq_ref_index
+                 WHERE session_id = ?1 AND created_at >= ?2
+                 ORDER BY created_at DESC LIMIT ?3",
+            )?;
+            let rows = stmt.query_map(params![sid, since_str, limit as i64], parse_message_ref_row)?;
+            for row in rows {
+                out.push(row?);
+            }
+        } else {
+            let mut stmt = conn.prepare(
+                "SELECT ref_idx, message_id, session_id, sender_id, sender_name, is_bot, content, attachments_summary, created_at
+                 FROM qq_ref_index
+                 WHERE session_id = ?1
+                 ORDER BY created_at DESC LIMIT ?2",
+            )?;
+            let rows = stmt.query_map(params![sid, limit as i64], parse_message_ref_row)?;
+            for row in rows {
+                out.push(row?);
+            }
+        }
+        out.reverse();
+        Ok(out)
+    }
+
     async fn find_history_by_snippet(
         &self,
         session_id: &str,
@@ -1390,6 +1430,49 @@ mod tests {
                 .unwrap()
                 .is_none()
         );
+
+        // 测试 list_recent_message_refs 按时间升序返回且遵守 since/limit 过滤
+        let t_old = now - chrono::Duration::hours(24);
+        let t_mid = now - chrono::Duration::minutes(30);
+        let t_new = now - chrono::Duration::minutes(5);
+        for (idx, ts, body) in [
+            ("REF_G1", t_old, "昨天的旧闲聊"),
+            ("REF_G2", t_mid, "半小时前讨论地点"),
+            ("REF_G3", t_new, "刚刚发的位置卡片"),
+        ] {
+            store
+                .upsert_message_ref(&MessageRefRecord {
+                    ref_idx: idx.into(),
+                    message_id: format!("MSG_{idx}"),
+                    session_id: "qqbot:group:G_TEST".into(),
+                    sender_id: "U1".into(),
+                    sender_name: Some("群友甲".into()),
+                    is_bot: false,
+                    content: body.into(),
+                    attachments_summary: String::new(),
+                    created_at: ts,
+                })
+                .await
+                .unwrap();
+        }
+        let recent = store
+            .list_recent_message_refs(
+                "qqbot:group:G_TEST",
+                10,
+                Some(now - chrono::Duration::hours(12)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(recent.len(), 2);
+        assert_eq!(recent[0].ref_idx, "REF_G2");
+        assert_eq!(recent[1].ref_idx, "REF_G3");
+
+        let capped = store
+            .list_recent_message_refs("qqbot:group:G_TEST", 1, None)
+            .await
+            .unwrap();
+        assert_eq!(capped.len(), 1);
+        assert_eq!(capped[0].ref_idx, "REF_G3");
 
         let _ = fs::remove_file(tmp);
     }

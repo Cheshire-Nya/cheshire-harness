@@ -48,6 +48,8 @@ pub struct DynamicTail {
     pub extra_ephemeral_blocks: Vec<(String, String)>,
     /// 静默环境感知池中未过期的世界状态（B站/抖音/熬夜/PC活动等）
     pub awareness_items: Vec<AwarenessItem>,
+    /// 群聊近期旁听窗口（含未 @ 触发的历史群聊，仅注入当轮尾部动态上下文，不落主历史表）
+    pub recent_group_chat: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -238,6 +240,14 @@ fn build_dynamic_tail_block(tail: &DynamicTail) -> String {
         }
     }
 
+    if let Some(group_chat) = &tail.recent_group_chat
+        && !group_chat.trim().is_empty()
+    {
+        out.push_str("\n[recent_group_chat]\n");
+        out.push_str(group_chat.trim());
+        out.push('\n');
+    }
+
     for (title, body) in &tail.extra_ephemeral_blocks {
         if !body.trim().is_empty() {
             out.push_str(&format!("\n[ephemeral_doc: {title}]\n{}\n", body.trim()));
@@ -310,6 +320,7 @@ mod tests {
             recall_hits: vec![],
             extra_ephemeral_blocks: vec![],
             awareness_items: vec![],
+            recent_group_chat: None,
         };
         let t2 = DynamicTail {
             now: DateTime::parse_from_rfc3339("2026-12-19T02:30:00+08:00")
@@ -322,6 +333,7 @@ mod tests {
             recall_hits: vec![],
             extra_ephemeral_blocks: vec![],
             awareness_items: vec![],
+            recent_group_chat: Some("- [12-19 02:25] 群友A: 今晚去哪吃".into()),
         };
 
         let c1 = KvPromptCompiler::compile("测试助手", &ws, &transcript, &t1);
@@ -335,6 +347,9 @@ mod tests {
         // 动态上下文仅附着在最后一条多模态 user 消息里
         assert_ne!(c1.messages[3], c2.messages[3]);
         assert!(c1.messages[3]["content"].is_array());
+        let tail_str = c2.messages[3]["content"].to_string();
+        assert!(tail_str.contains("[recent_group_chat]"));
+        assert!(tail_str.contains("今晚去哪吃"));
     }
 
     #[test]

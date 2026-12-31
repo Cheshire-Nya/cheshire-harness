@@ -610,6 +610,8 @@ pub async fn handle_get_full_config(State(st): State<AppState>) -> impl IntoResp
                 "groups": cfg.channels.qqbot.groups,
                 "max_attachment_bytes": cfg.channels.qqbot.max_attachment_bytes,
                 "markdown_support": cfg.channels.qqbot.markdown_support,
+                "group_context_messages": cfg.channels.qqbot.group_context_messages,
+                "group_context_hours": cfg.channels.qqbot.group_context_hours,
             },
             "a2a": {
                 "enabled": cfg.channels.a2a.enabled,
@@ -976,6 +978,12 @@ pub async fn handle_patch_full_config(
                     }
                     if let Some(v) = q.get("markdown_support").and_then(Value::as_bool) {
                         cfg.channels.qqbot.markdown_support = v;
+                    }
+                    if let Some(v) = q.get("group_context_messages").and_then(Value::as_u64) {
+                        cfg.channels.qqbot.group_context_messages = (v as usize).min(100);
+                    }
+                    if let Some(v) = q.get("group_context_hours").and_then(Value::as_u64) {
+                        cfg.channels.qqbot.group_context_hours = v.min(168);
                     }
                     if let Some(gmap) = q.get("groups").and_then(Value::as_object) {
                         let mut next: BTreeMap<String, QqGroupConfig> = BTreeMap::new();

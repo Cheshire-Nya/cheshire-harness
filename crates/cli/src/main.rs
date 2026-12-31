@@ -177,7 +177,8 @@ async fn build_stack(config_path: PathBuf) -> Result<RuntimeBundle> {
             Arc::clone(&telemetry),
             awareness,
         )
-        .with_security_store(sec_store_dyn),
+        .with_security_store(sec_store_dyn)
+        .with_message_ref_store(memory.clone()),
     );
     let runtime = CompanionRuntime::new(Arc::clone(&config_store), engine);
     registry

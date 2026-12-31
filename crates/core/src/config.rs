@@ -496,6 +496,12 @@ pub struct QqBotChannelConfig {
     /// 默认订阅 GROUP_AND_C2C_EVENT (1 << 25 = 33554432)
     #[serde(default = "default_qqbot_intents")]
     pub intents: u64,
+    /// 群聊触发回复时自动注入的近期旁听消息条数上限（含未 @ 消息；0 = 关闭，默认 25）
+    #[serde(default = "default_group_context_messages")]
+    pub group_context_messages: usize,
+    /// 群聊近期旁听窗口回溯小时数（0 = 不限时间，默认 12 小时）
+    #[serde(default = "default_group_context_hours")]
+    pub group_context_hours: u64,
 }
 
 impl QqBotChannelConfig {
@@ -521,6 +527,8 @@ impl Default for QqBotChannelConfig {
             max_attachment_bytes: default_max_attachment_bytes(),
             markdown_support: true,
             intents: default_qqbot_intents(),
+            group_context_messages: default_group_context_messages(),
+            group_context_hours: default_group_context_hours(),
         }
     }
 }
@@ -1154,6 +1162,12 @@ fn default_dm_policy() -> String {
 }
 fn default_qqbot_intents() -> u64 {
     1 << 25
+}
+fn default_group_context_messages() -> usize {
+    25
+}
+fn default_group_context_hours() -> u64 {
+    12
 }
 fn default_mcp_transport() -> String {
     "stdio".to_string()

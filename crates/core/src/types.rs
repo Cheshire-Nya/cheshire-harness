@@ -360,6 +360,16 @@ pub trait MessageRefStore: Send + Sync {
         session_id: &str,
         snippet: &str,
     ) -> Result<Option<HistorySnippetHit>>;
+    /// 按会话拉取近期入站/出站消息索引（按时间升序返回，供群聊旁听上下文窗口使用）
+    async fn list_recent_message_refs(
+        &self,
+        session_id: &str,
+        limit: usize,
+        since: Option<DateTime<Utc>>,
+    ) -> Result<Vec<MessageRefRecord>> {
+        let _ = (session_id, limit, since);
+        Ok(Vec::new())
+    }
 }
 
 /// 通道统一入站事件

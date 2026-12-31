@@ -12,8 +12,8 @@ use crate::security::{
 };
 use crate::telemetry::{TelemetryEvent, TelemetryHub, ToolTraceItem};
 use crate::types::{
-    ActorRole, ChatMessage, ContentPart, RecallHit, Role, SecurityAuditRecord, SecurityStore,
-    SessionStore, ToolCallContext, ToolExecutor, ToolOutput, ToolRiskTier,
+    ActorRole, ChatMessage, ContentPart, MessageRefStore, RecallHit, Role, SecurityAuditRecord,
+    SecurityStore, SessionStore, ToolCallContext, ToolExecutor, ToolOutput, ToolRiskTier,
 };
 use anyhow::Result;
 use chrono::Utc;
@@ -48,6 +48,7 @@ pub struct TurnContext {
     pub user_message: ChatMessage,
     pub workspace: WorkspaceSnapshot,
     pub hook_state_snapshot: Option<String>,
+    pub recent_group_chat: Option<String>,
     pub extra_ephemeral_blocks: Vec<(String, String)>,
     pub cancel: CancellationToken,
     /// 一旦开始执行有外部副作用的工具即置为 true，通知 Actor 不可再打断本轮
@@ -94,6 +95,7 @@ pub struct AgentEngine {
     awareness: Arc<AwarenessPool>,
     approvals: Arc<ApprovalManager>,
     security_store: Option<Arc<dyn SecurityStore>>,
+    message_ref_store: Option<Arc<dyn MessageRefStore>>,
 }
 
 impl AgentEngine {
@@ -114,12 +116,22 @@ impl AgentEngine {
             awareness,
             approvals: ApprovalManager::new(),
             security_store: None,
+            message_ref_store: None,
         }
     }
 
     pub fn with_security_store(mut self, sec_store: Arc<dyn SecurityStore>) -> Self {
         self.security_store = Some(sec_store);
         self
+    }
+
+    pub fn with_message_ref_store(mut self, ref_store: Arc<dyn MessageRefStore>) -> Self {
+        self.message_ref_store = Some(ref_store);
+        self
+    }
+
+    pub fn message_ref_store(&self) -> Option<&Arc<dyn MessageRefStore>> {
+        self.message_ref_store.as_ref()
     }
 
     pub fn llm(&self) -> &LlmClient {
@@ -712,6 +724,7 @@ impl AgentEngine {
                 } else {
                     Vec::new()
                 },
+                recent_group_chat: ctx.recent_group_chat.clone(),
             };
 
             let compiled = KvPromptCompiler::compile(&cfg.agent.name, &ctx.workspace, &history, &tail);
