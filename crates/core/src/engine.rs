@@ -497,7 +497,7 @@ impl AgentEngine {
             json!({
                 "role": "system",
                 "content": format!(
-                    "你是对话上下文压缩助手。本会话中「助手」是{agent_name}，「用户」通常是主人（{owner_label}；若原文带[群成员标识]则按标识区分发言者）。请把给定较早对话浓缩成 150~260 字中文「前情提要」，保留：核心话题、明确达成的约定/决定、情绪氛围、未完待办与关键人名/路径/结论。严格禁止颠倒{agent_name}与{owner_label}的人称/自称/称呼，禁止把玩笑、口误、单轮误会或未确认猜测写成既成事实。直接输出精炼摘要，不要废话。"
+                    "你是对话上下文压缩助手。本会话中「助手」是{agent_name}，「用户」通常是主人（{owner_label}；若原文带[群成员标识]则按标识区分发言者）。请把给定较早对话浓缩成 150~260 字中文「前情提要」，保留：核心话题、明确达成的约定/决定、情绪氛围、未完待办与关键人名/路径/结论。若摘要中包含较早时段的待办或行踪，请明确注明其属于较早时段（如后续近期对话已有更新进展，以较新对话为准）。严格禁止颠倒{agent_name}与{owner_label}的人称/自称/称呼，禁止把玩笑、口误、单轮误会或未确认猜测写成既成事实。直接输出精炼摘要，不要废话。"
                 )
             }),
             json!({
@@ -683,6 +683,9 @@ impl AgentEngine {
         let mut used_send_message = false;
         let mut send_message_previews: Vec<String> = Vec::new();
         let mut intermediate_steps: Vec<(String, Vec<String>)> = Vec::new();
+        // 固定本轮时间戳与动态尾部上下文，确保多步工具调用期间 last_user_idx 之前的 KV Cache 100% 命中，
+        // 且工具返回后的最终回复不会丢失本轮召回记忆、环境感知与唤醒引导。
+        let turn_now = Utc::now();
 
         for step in 0..=max_steps {
             steps = step + 1;
@@ -692,11 +695,7 @@ impl AgentEngine {
                 break;
             }
 
-            let mut extra_ephemeral_blocks = if step == 0 {
-                ctx.extra_ephemeral_blocks.clone()
-            } else {
-                Vec::new()
-            };
+            let mut extra_ephemeral_blocks = ctx.extra_ephemeral_blocks.clone();
             if force_final_text {
                 warn!(
                     session_id = %ctx.session_id,
@@ -712,18 +711,14 @@ impl AgentEngine {
             }
 
             let tail = DynamicTail {
-                now: Utc::now(),
+                now: turn_now,
                 timezone_offset_secs: tz_secs,
                 channel: ctx.channel.clone(),
                 sender_label: ctx.sender_label.clone(),
                 hook_state_snapshot: ctx.hook_state_snapshot.clone(),
-                recall_hits: if step == 0 { recall_hits.clone() } else { Vec::new() },
+                recall_hits: recall_hits.clone(),
                 extra_ephemeral_blocks,
-                awareness_items: if step == 0 {
-                    awareness_items.clone()
-                } else {
-                    Vec::new()
-                },
+                awareness_items: awareness_items.clone(),
                 recent_group_chat: ctx.recent_group_chat.clone(),
             };
 

@@ -196,6 +196,16 @@ impl ChatMessage {
         ephemeral_suffix: Option<&str>,
         include_reasoning_content: bool,
     ) -> Value {
+        self.to_openai_json_with_options(None, ephemeral_suffix, include_reasoning_content)
+    }
+
+    /// 完整参数化序列化：支持在文本前附着不可变时间锚点前缀（仅作用于渲染层，不改入库内容）与尾部动态上下文。
+    pub fn to_openai_json_with_options(
+        &self,
+        ephemeral_prefix: Option<&str>,
+        ephemeral_suffix: Option<&str>,
+        include_reasoning_content: bool,
+    ) -> Value {
         let role_str = match self.role {
             Role::System => "system",
             Role::User => "user",
@@ -206,7 +216,24 @@ impl ChatMessage {
         obj.insert("role".to_string(), Value::String(role_str.to_string()));
 
         if self.has_images() {
-            let mut parts: Vec<Value> = self.content.iter().map(ContentPart::to_openai_json).collect();
+            let mut parts: Vec<Value> = Vec::with_capacity(self.content.len() + 2);
+            let mut prefix_applied = ephemeral_prefix.is_none_or(str::is_empty);
+            for part in &self.content {
+                if !prefix_applied
+                    && let ContentPart::Text { text } = part
+                    && let Some(prefix) = ephemeral_prefix
+                {
+                    parts.push(ContentPart::text(format!("{prefix}{text}")).to_openai_json());
+                    prefix_applied = true;
+                } else {
+                    parts.push(part.to_openai_json());
+                }
+            }
+            if !prefix_applied
+                && let Some(prefix) = ephemeral_prefix
+            {
+                parts.insert(0, ContentPart::text(prefix.trim_end()).to_openai_json());
+            }
             if let Some(suffix) = ephemeral_suffix
                 && !suffix.is_empty()
             {
@@ -215,6 +242,12 @@ impl ChatMessage {
             obj.insert("content".to_string(), Value::Array(parts));
         } else {
             let mut text = self.plain_text();
+            if let Some(prefix) = ephemeral_prefix
+                && !prefix.is_empty()
+                && !text.is_empty()
+            {
+                text = format!("{prefix}{text}");
+            }
             if let Some(suffix) = ephemeral_suffix
                 && !suffix.is_empty()
             {
@@ -696,5 +729,30 @@ mod tests {
         assert_eq!(t_with["reasoning_content"], "工具思考");
         let t_without = tool_msg.to_openai_json_with_reasoning(None, false);
         assert_eq!(t_without["reasoning_content"], "");
+    }
+
+    #[test]
+    fn applies_ephemeral_prefix_and_suffix_to_text_and_multimodal_messages() {
+        let plain = ChatMessage::user_text("回家了");
+        let pj = plain.to_openai_json_with_options(Some("[12-31 21:13] "), Some("<tail/>"), true);
+        assert_eq!(pj["content"], "[12-31 21:13] 回家了\n\n<tail/>");
+
+        let mm = ChatMessage::user_parts(vec![
+            ContentPart::text("看图"),
+            ContentPart::image_url("data:image/jpeg;base64,AAAA"),
+        ]);
+        let mj = mm.to_openai_json_with_options(Some("[12-31 21:13] "), Some("<tail/>"), true);
+        let arr = mj["content"].as_array().expect("multimodal array");
+        assert_eq!(arr.len(), 3);
+        assert_eq!(arr[0]["text"], "[12-31 21:13] 看图");
+        assert_eq!(arr[1]["type"], "image_url");
+        assert_eq!(arr[2]["text"], "<tail/>");
+
+        let img_only = ChatMessage::user_parts(vec![ContentPart::image_url("data:image/jpeg;base64,BBBB")]);
+        let ij = img_only.to_openai_json_with_options(Some("[12-31 21:14] "), None, true);
+        let iarr = ij["content"].as_array().expect("image-only array");
+        assert_eq!(iarr.len(), 2);
+        assert_eq!(iarr[0]["text"], "[12-31 21:14]");
+        assert_eq!(iarr[1]["type"], "image_url");
     }
 }

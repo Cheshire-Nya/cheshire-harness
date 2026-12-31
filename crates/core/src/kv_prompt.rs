@@ -99,7 +99,8 @@ impl KvPromptCompiler {
             - When a specialized workflow is needed, call `load_skill` with the skill name from the index below.\n\
             - If sending an emotional voice note is appropriate, wrap spoken text in `<voice instruct=\"情绪与语气说明\">要说的话</voice>`.\n\
             - If sending a generated picture or sticker/meme image is appropriate, emit `<image path=\"相对工作区路径\"/>`.\n\
-            - For slow heavy tasks (batch VL4B OCR, ComfyUI generation, long shell jobs), prefer `spawn_background_task` so the main chat stays responsive.\n"
+            - For slow heavy tasks (batch VL4B OCR, ComfyUI generation, long shell jobs), prefer `spawn_background_task` so the main chat stays responsive.\n\
+            - After tool calls return (especially when reading logs, schedules, or daily notes), always cross-check the latest timestamped user messages before composing your final reply; newer conversation facts (e.g., user already arrived home, changed plans, or answered a question) always supersede older notes or logs, and all persona/formatting rules still apply after tool calls.\n"
         ));
 
         for (filename, content) in &workspace.bootstrap_docs {
@@ -159,11 +160,18 @@ impl KvPromptCompiler {
             "content": system_content,
         }));
 
+        let offset = FixedOffset::east_opt(tail.timezone_offset_secs)
+            .unwrap_or_else(|| FixedOffset::east_opt(8 * 3600).expect("valid +08:00"));
+
         // 找到最后一条 user 消息的下标，将 Segment 3 无侵入地附在其尾部
         let last_user_idx = transcript.iter().rposition(|m| m.role == Role::User);
         let mut seg2_tokens = 0usize;
         for (idx, msg) in transcript.iter().enumerate() {
             seg2_tokens += msg.estimate_tokens();
+            // 仅给普通 user 消息附带基于不可变 created_at 的本地时间锚点 [MM-DD HH:MM]：
+            // 1) 绝不随 tail.now 变化，100% 保持 Segment 2 Prefix KV Cache 逐字节稳定；
+            // 2) 不给 assistant 消息加前缀，避免模型在回复里模仿输出时间戳。
+            let time_prefix = format_user_time_prefix(msg, offset);
             let suffix = if Some(idx) == last_user_idx && !seg3.is_empty() {
                 Some(seg3.as_str())
             } else {
@@ -172,7 +180,11 @@ impl KvPromptCompiler {
             // Segment 2 只追加不修改：对全部历史 assistant 消息保留真实非空 reasoning_content，
             // 匹配 Qwen4 preserve_thinking=true 模板并避免连续空 <think></think> 诱发思考坍缩。
             // （云端回退路径由 model_router 负责剥离历史轮次 reasoning_content。）
-            messages.push(msg.to_openai_json_with_reasoning(suffix, true));
+            messages.push(msg.to_openai_json_with_options(
+                time_prefix.as_deref(),
+                suffix,
+                true,
+            ));
         }
         if last_user_idx.is_none() && !seg3.is_empty() {
             messages.push(serde_json::json!({
@@ -200,6 +212,42 @@ impl KvPromptCompiler {
             },
         }
     }
+}
+
+/// 判断文本是否已经以 `[MM-DD HH:MM]` 开头，避免重复叠加时间标签
+fn starts_with_short_timestamp(text: &str) -> bool {
+    let b = text.as_bytes();
+    b.len() >= 13
+        && b[0] == b'['
+        && b[1].is_ascii_digit()
+        && b[2].is_ascii_digit()
+        && b[3] == b'-'
+        && b[4].is_ascii_digit()
+        && b[5].is_ascii_digit()
+        && b[6] == b' '
+        && b[7].is_ascii_digit()
+        && b[8].is_ascii_digit()
+        && b[9] == b':'
+        && b[10].is_ascii_digit()
+        && b[11].is_ascii_digit()
+        && b[12] == b']'
+}
+
+/// 为普通 user 消息生成不可变本地时间锚点（跳过系统压缩摘要与已含时间前缀的文本）
+fn format_user_time_prefix(msg: &ChatMessage, offset: FixedOffset) -> Option<String> {
+    if msg.role != Role::User {
+        return None;
+    }
+    let plain = msg.plain_text();
+    let trimmed = plain.trim_start();
+    if trimmed.starts_with("[前情提要")
+        || trimmed.starts_with("[历史对话安全压缩摘要")
+        || starts_with_short_timestamp(trimmed)
+    {
+        return None;
+    }
+    let local_ts = msg.created_at.with_timezone(&offset);
+    Some(format!("[{}] ", local_ts.format("%m-%d %H:%M")))
 }
 
 fn build_dynamic_tail_block(tail: &DynamicTail) -> String {
@@ -403,7 +451,60 @@ mod tests {
             ChatMessage::assistant("第一答".into(), Some("先想清楚主谓宾".into()), vec![]),
             ChatMessage::user_text("第二句"),
         ];
-        let compiled = KvPromptCompiler::compile("小汐", &ws, &transcript, &DynamicTail::default());
+        let compiled = KvPromptCompiler::compile("测试助手", &ws, &transcript, &DynamicTail::default());
         assert_eq!(compiled.messages[2]["reasoning_content"], "先想清楚主谓宾");
+    }
+
+    #[test]
+    fn prefixes_immutable_local_timestamp_only_on_normal_user_messages() {
+        let ws = WorkspaceSnapshot::default();
+        let mut summary = ChatMessage::user_text("[前情提要（系统已智能摘要压缩更早的 10 条消息）]\n旧事摘要");
+        summary.created_at = DateTime::parse_from_rfc3339("2026-12-31T21:56:00+08:00")
+            .unwrap()
+            .with_timezone(&Utc);
+        let mut u1 = ChatMessage::user_text("回家了");
+        u1.created_at = DateTime::parse_from_rfc3339("2026-12-31T21:13:00+08:00")
+            .unwrap()
+            .with_timezone(&Utc);
+        let mut a1 = ChatMessage::assistant("欢迎回家".into(), None, vec![]);
+        a1.created_at = DateTime::parse_from_rfc3339("2026-12-31T21:13:16+08:00")
+            .unwrap()
+            .with_timezone(&Utc);
+        let mut u2 = ChatMessage::user_text("[12-31 21:50] 已经带时间");
+        u2.created_at = DateTime::parse_from_rfc3339("2026-12-31T21:50:00+08:00")
+            .unwrap()
+            .with_timezone(&Utc);
+
+        let transcript = vec![summary, u1, a1, u2];
+        let t_same_day = DynamicTail {
+            now: DateTime::parse_from_rfc3339("2026-12-31T22:00:00+08:00")
+                .unwrap()
+                .with_timezone(&Utc),
+            timezone_offset_secs: 8 * 3600,
+            channel: "qqbot".into(),
+            ..Default::default()
+        };
+        let t_next_day = DynamicTail {
+            now: DateTime::parse_from_rfc3339("2027-01-01T09:00:00+08:00")
+                .unwrap()
+                .with_timezone(&Utc),
+            timezone_offset_secs: 8 * 3600,
+            channel: "qqbot".into(),
+            ..Default::default()
+        };
+
+        let c1 = KvPromptCompiler::compile("测试助手", &ws, &transcript, &t_same_day);
+        let c2 = KvPromptCompiler::compile("测试助手", &ws, &transcript, &t_next_day);
+
+        // 跨天后历史消息仍逐字节一致，不破坏 Prefix KV Cache
+        assert_eq!(c1.messages[1], c2.messages[1]);
+        assert_eq!(c1.messages[2], c2.messages[2]);
+        assert_eq!(c1.messages[3], c2.messages[3]);
+        // 摘要不加时间戳，普通 user 加 [MM-DD HH:MM]，assistant 不加，已带时间不重复加
+        assert!(c1.messages[1]["content"].as_str().unwrap().starts_with("[前情提要"));
+        assert_eq!(c1.messages[2]["content"], "[12-31 21:13] 回家了");
+        assert_eq!(c1.messages[3]["content"], "欢迎回家");
+        assert!(c1.messages[4]["content"].as_str().unwrap().starts_with("[12-31 21:50] 已经带时间"));
+        assert!(!c1.messages[4]["content"].as_str().unwrap().starts_with("[12-31 21:50] [12-31 21:50]"));
     }
 }
