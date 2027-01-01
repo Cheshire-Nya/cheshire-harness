@@ -392,14 +392,23 @@ pub fn remaining_bubbles_after_stream(
     bubbles: &[String],
     streamed_texts: &[String],
 ) -> Vec<String> {
-    let mut matched = 0usize;
-    while matched < bubbles.len()
-        && matched < streamed_texts.len()
-        && bubbles[matched].trim() == streamed_texts[matched].trim()
-    {
-        matched += 1;
+    if streamed_texts.is_empty() {
+        return bubbles.to_vec();
     }
-    bubbles[matched..].to_vec()
+    // 有序子序列去重：按顺序消耗已成功流式发出的气泡。
+    // 即使某条早期气泡超时失败但后续气泡已发出，也不会把已发过的气泡全部重复重发；
+    // 若多步工具调用后最终回复与旧过渡句完全无关，则不会误吞任何新气泡。
+    let mut out = Vec::with_capacity(bubbles.len());
+    let mut s_idx = 0usize;
+    for b in bubbles {
+        let bt = b.trim();
+        if let Some(rel) = streamed_texts[s_idx..].iter().position(|s| s.trim() == bt) {
+            s_idx += rel + 1;
+            continue;
+        }
+        out.push(b.clone());
+    }
+    out
 }
 
 /// 根据下一条气泡字数计算自然打字节拍延迟（毫秒）
@@ -566,6 +575,20 @@ mod tests {
         assert_eq!(
             remaining_bubbles_after_stream(&post_tool, &pre_tool_streamed),
             post_tool
+        );
+
+        // 首句发送超时失败但第 2/3 句已成功发出：只补发未成功的第 1 句与第 4 句，绝不重复重发第 2/3 句
+        let four: Vec<String> = ["第一句", "第二句", "第三句", "第四句"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let sent_23: Vec<String> = ["第二句", "第三句"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        assert_eq!(
+            remaining_bubbles_after_stream(&four, &sent_23),
+            vec!["第一句".to_string(), "第四句".to_string()]
         );
     }
 }

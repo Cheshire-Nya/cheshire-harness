@@ -846,12 +846,19 @@ async fn execute_merged_turn(
                                 stream_paused = true;
                                 break;
                             }
-                            // 一旦已经把第一句气泡发给了用户，本轮视为已产生外部输出副作用，不再打断
-                            committed_c.store(true, Ordering::SeqCst);
-                            if sink_c.send_text(&sid_c, &para, &meta_c).await.is_ok() {
-                                sent_cnt.fetch_add(1, Ordering::SeqCst);
-                                if let Ok(mut guard) = sent_texts.lock() {
-                                    guard.push(para);
+                            match sink_c.send_text(&sid_c, &para, &meta_c).await {
+                                Ok(()) => {
+                                    // 仅在真正发出成功后才置位副作用并记录已发气泡，避免失败后乱序抢发与重复重发
+                                    committed_c.store(true, Ordering::SeqCst);
+                                    sent_cnt.fetch_add(1, Ordering::SeqCst);
+                                    if let Ok(mut guard) = sent_texts.lock() {
+                                        guard.push(para);
+                                    }
+                                }
+                                Err(err) => {
+                                    warn!(session_id = %sid_c, "流式抢发气泡失败，暂停后续抢发并交由收尾顺序补发: {err:#}");
+                                    stream_paused = true;
+                                    break;
                                 }
                             }
                         }

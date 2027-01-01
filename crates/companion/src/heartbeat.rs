@@ -181,7 +181,7 @@ async fn dream_loop(runtime: Arc<CompanionRuntime>, shutdown: CancellationToken)
                 "现在是凌晨做梦整理时间。请回顾今日 memory 日志与近期对话：\
                 1. 用 `memory_append` 或 `edit_file` 将值得长期留存的新事实整理进 MEMORY.md（控制简洁不膨胀）；\
                 2. 用 `write_file`（append=true）在 DREAMS.md 写下一段今晚简短的梦境与思绪碎片。\
-                完成后简要回报即可，不要外发 QQ 消息。".to_string()
+                完成后简要回报即可，不要外发 QQ 消息。请全程使用简体中文汇报；向 DREAMS.md 追加内容时务必以两个换行符（\n\n## ...）开头，避免与上一篇末尾粘连。".to_string()
             });
             let msg = InboundMessage {
                 id: Uuid::new_v4().to_string(),

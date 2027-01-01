@@ -280,12 +280,16 @@ impl ChatMessage {
                 .collect();
             obj.insert("tool_calls".to_string(), Value::Array(calls));
             if self.role == Role::Assistant {
-                let rc = if include_reasoning_content {
-                    self.reasoning_content.as_deref().unwrap_or("")
+                if include_reasoning_content {
+                    // 本地 Qwen4 preserve_thinking 路径仅保留非空思考原文，绝不塞空串诱发连续空 <think></think> 思考坍缩
+                    if let Some(rc) = self.reasoning_content.as_deref()
+                        && !rc.trim().is_empty()
+                    {
+                        obj.insert("reasoning_content".to_string(), Value::String(rc.to_string()));
+                    }
                 } else {
-                    ""
-                };
-                obj.insert("reasoning_content".to_string(), Value::String(rc.to_string()));
+                    obj.insert("reasoning_content".to_string(), Value::String(String::new()));
+                }
             }
         } else if self.role == Role::Assistant
             && include_reasoning_content
@@ -729,6 +733,20 @@ mod tests {
         assert_eq!(t_with["reasoning_content"], "工具思考");
         let t_without = tool_msg.to_openai_json_with_reasoning(None, false);
         assert_eq!(t_without["reasoning_content"], "");
+
+        let empty_tool_msg = ChatMessage::assistant(
+            String::new(),
+            None,
+            vec![ToolCall {
+                id: "call_empty".into(),
+                name: "demo".into(),
+                arguments: "{}".into(),
+            }],
+        );
+        let et_with = empty_tool_msg.to_openai_json_with_reasoning(None, true);
+        assert!(et_with.get("reasoning_content").is_none());
+        let et_without = empty_tool_msg.to_openai_json_with_reasoning(None, false);
+        assert_eq!(et_without["reasoning_content"], "");
     }
 
     #[test]

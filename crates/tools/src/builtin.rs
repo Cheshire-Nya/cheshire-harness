@@ -807,7 +807,7 @@ impl ToolHandler for MemoryAppendTool {
                     path.file_name().unwrap_or_default().to_string_lossy()
                 );
                 let _ = self.memory.insert_memory_chunk(&src, entry);
-                ToolOutput::ok(format!("已记录至 {}", path.display()))
+                ToolOutput::ok(format!("已记录至 {}。（若你在调用本工具的同时已写好给用户的完整回复，请直接回复 [SILENT]，系统会自动发出刚才那段回复，切勿再补写重复收尾句；若刚才尚未写回复正文，请正常输出最终回复。）", path.display()))
             }
             Err(e) => ToolOutput::err(format!("写入每日记忆失败: {e}")),
         }

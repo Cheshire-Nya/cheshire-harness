@@ -120,7 +120,8 @@ async fn call_main_llm_vision(
             "role": "user",
             "content": parts
         }],
-        "max_tokens": 1024
+        "reasoning_effort": "low",
+        "max_tokens": 2048
     });
 
     let mut req = http
@@ -145,12 +146,27 @@ async fn call_main_llm_vision(
         .json()
         .await
         .map_err(|e| format!("解析主模型视觉响应失败 ({e})"))?;
-    let content = body["choices"][0]["message"]["content"]
+    let msg = &body["choices"][0]["message"];
+    let raw_content = msg["content"].as_str().unwrap_or("").trim();
+    if !raw_content.is_empty() {
+        return Ok(raw_content.to_string());
+    }
+    // 兜底：若模型把分析全写进 reasoning_content 导致 content 为空，截取末尾摘要避免死循环重试
+    if let Some(rc) = msg["reasoning_content"]
         .as_str()
-        .unwrap_or("(无文本输出)")
-        .trim()
-        .to_string();
-    Ok(content)
+        .or_else(|| msg["reasoning"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
+        let chars: Vec<char> = rc.chars().collect();
+        let tail: String = if chars.len() > 600 {
+            chars[chars.len() - 600..].iter().collect()
+        } else {
+            rc.to_string()
+        };
+        return Ok(format!("[视觉推理摘要] {tail}"));
+    }
+    Ok("(无文本输出)".to_string())
 }
 
 struct ViewImageTool {
@@ -298,13 +314,16 @@ impl ToolHandler for Vl4bBatchVisionTool {
                     "max_tokens": 1024
                 });
 
-                match self
+                let mut vreq = self
                     .http
                     .post(url)
                     .timeout(Duration::from_secs(60))
-                    .json(&payload)
-                    .send()
-                    .await
+                    .json(&payload);
+                let vl4b_key = cfg.multimodal.resolved_vl4b_api_key();
+                if !vl4b_key.is_empty() {
+                    vreq = vreq.bearer_auth(vl4b_key);
+                }
+                match vreq.send().await
                 {
                     Ok(resp) if resp.status().is_success() => {
                         let body: Value = resp.json().await.unwrap_or(Value::Null);

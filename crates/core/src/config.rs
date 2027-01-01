@@ -303,6 +303,10 @@ pub struct MultimodalSection {
     /// VL4B 专职批量识图工具端点（仅在批量识别任务时由工具显式调用，不拦截日常聊天图片）
     #[serde(default)]
     pub vl4b_url: Option<String>,
+    #[serde(default)]
+    pub vl4b_api_key: String,
+    #[serde(default)]
+    pub vl4b_api_key_file: Option<PathBuf>,
     #[serde(default = "default_vl4b_model")]
     pub vl4b_model: String,
     /// 可选 ComfyUI 或自定义生图 API 端点
@@ -320,6 +324,16 @@ impl MultimodalSection {
         }
         self.asr_api_key.trim().to_string()
     }
+
+    pub fn resolved_vl4b_api_key(&self) -> String {
+        if let Some(path) = &self.vl4b_api_key_file
+            && let Ok(val) = std::fs::read_to_string(path)
+            && !val.trim().is_empty()
+        {
+            return val.trim().to_string();
+        }
+        self.vl4b_api_key.trim().to_string()
+    }
 }
 
 impl Default for MultimodalSection {
@@ -335,6 +349,8 @@ impl Default for MultimodalSection {
             asr_api_key_file: None,
             asr_model: default_asr_model(),
             vl4b_url: None,
+            vl4b_api_key: String::new(),
+            vl4b_api_key_file: None,
             vl4b_model: default_vl4b_model(),
             comfy_url: None,
         }
