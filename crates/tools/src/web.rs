@@ -41,7 +41,7 @@ impl ToolHandler for WebSearchTool {
     fn definition(&self) -> ToolDefinition {
         ToolDefinition {
             name: "web_search".into(),
-            description: "联网搜索实时资讯、天气、新闻、技术文档与百科。默认走自建鉴权 SearXNG 多引擎聚合，失败时自动降级到 DeepSeek 服务端真联网搜索（deepseek_web_search）。".into(),
+            description: "联网搜索实时资讯、百科常识、网络热梗、食物/饮品做法与口感、游戏/番剧/歌曲/作品、地点店铺、商品参数、天气新闻与技术文档（约 1~2 秒返回，默认自建 SearXNG 聚合，失败自动降级 DeepSeek 联网搜索）。当你对用户提到的外部事物、新词、事实细节有一点拿不准或可能过时时，请先主动静默调用本工具确认，切勿凭印象瞎猜或硬编。".into(),
             parameters: json!({
                 "type": "object",
                 "properties": {
