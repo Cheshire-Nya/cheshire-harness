@@ -116,7 +116,7 @@ pub async fn transcribe_audio(
 
     let mut req = client
         .post(url)
-        .timeout(Duration::from_secs(35))
+        .timeout(Duration::from_secs(90))
         .multipart(form);
     let asr_key = cfg.resolved_asr_api_key();
     if !asr_key.is_empty() {

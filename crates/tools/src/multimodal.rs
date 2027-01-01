@@ -317,11 +317,18 @@ impl ToolHandler for Vl4bBatchVisionTool {
                 let mut vreq = self
                     .http
                     .post(url)
-                    .timeout(Duration::from_secs(60))
+                    .timeout(Duration::from_secs(180))
                     .json(&payload);
-                let vl4b_key = cfg.multimodal.resolved_vl4b_api_key();
-                if !vl4b_key.is_empty() {
-                    vreq = vreq.bearer_auth(vl4b_key);
+                let vl4b_key = {
+                    let k = cfg.multimodal.resolved_vl4b_api_key();
+                    if k.is_empty() {
+                        cfg.llm.resolved_api_key()
+                    } else {
+                        k
+                    }
+                };
+                if !vl4b_key.trim().is_empty() {
+                    vreq = vreq.bearer_auth(vl4b_key.trim());
                 }
                 match vreq.send().await
                 {
