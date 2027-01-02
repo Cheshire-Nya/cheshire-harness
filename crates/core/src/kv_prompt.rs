@@ -9,7 +9,7 @@
 
 use crate::awareness::AwarenessItem;
 use crate::types::{ChatMessage, RecallHit, Role, estimate_str_tokens};
-use chrono::{DateTime, FixedOffset, Utc};
+use chrono::{DateTime, Datelike, FixedOffset, Utc, Weekday};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -250,6 +250,18 @@ fn format_user_time_prefix(msg: &ChatMessage, offset: FixedOffset) -> Option<Str
     Some(format!("[{}] ", local_ts.format("%m-%d %H:%M")))
 }
 
+fn weekday_zh(w: Weekday) -> &'static str {
+    match w {
+        Weekday::Mon => "周一",
+        Weekday::Tue => "周二",
+        Weekday::Wed => "周三",
+        Weekday::Thu => "周四",
+        Weekday::Fri => "周五",
+        Weekday::Sat => "周六",
+        Weekday::Sun => "周日",
+    }
+}
+
 fn build_dynamic_tail_block(tail: &DynamicTail) -> String {
     let offset = FixedOffset::east_opt(tail.timezone_offset_secs)
         .unwrap_or_else(|| FixedOffset::east_opt(8 * 3600).expect("valid +08:00"));
@@ -257,11 +269,19 @@ fn build_dynamic_tail_block(tail: &DynamicTail) -> String {
 
     let mut out = String::new();
     out.push_str("<ephemeral_context>\n");
+    let wd_zh = weekday_zh(local_now.weekday());
     out.push_str(&format!(
-        "current_time: {}\nchannel: {}\n",
-        local_now.format("%Y-%m-%d %H:%M:%S %Z (%A)"),
-        tail.channel
+        "current_time: {}（{} / {}）\n",
+        local_now.format("%Y-%m-%d %H:%M:%S %Z"),
+        wd_zh,
+        local_now.format("%A")
     ));
+    out.push_str(&format!(
+        "date_anchor: 今天是 {} {}；提到今天是几号、周几或假期第几天时务必以此为准，勿顺嘴沿用前一天对话里的说法。\n",
+        local_now.format("%Y年%m月%d日"),
+        wd_zh
+    ));
+    out.push_str(&format!("channel: {}\n", tail.channel));
     if let Some(sender) = &tail.sender_label {
         out.push_str(&format!("sender: {sender}\n"));
     }
@@ -506,5 +526,26 @@ mod tests {
         assert_eq!(c1.messages[3]["content"], "欢迎回家");
         assert!(c1.messages[4]["content"].as_str().unwrap().starts_with("[12-31 21:50] 已经带时间"));
         assert!(!c1.messages[4]["content"].as_str().unwrap().starts_with("[12-31 21:50] [12-31 21:50]"));
+    }
+
+    #[test]
+    fn dynamic_tail_includes_bilingual_weekday_and_date_anchor() {
+        let tail = DynamicTail {
+            now: DateTime::parse_from_rfc3339("2027-01-02T17:03:11+08:00")
+                .unwrap()
+                .with_timezone(&Utc),
+            timezone_offset_secs: 8 * 3600,
+            channel: "qqbot".into(),
+            ..Default::default()
+        };
+        let block = build_dynamic_tail_block(&tail);
+        assert!(
+            block.contains("2027-01-02 17:03:11 +08:00（周六 / Saturday）"),
+            "实际输出: {block}"
+        );
+        assert!(
+            block.contains("今天是 2027年01月02日 周六"),
+            "实际输出: {block}"
+        );
     }
 }

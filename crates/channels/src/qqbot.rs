@@ -810,7 +810,7 @@ async fn dispatch_qq_c2c(
         debug!(msg_id = %msg_id, "跳过重复入站 QQ 私聊消息");
         return;
     }
-    let content = d["content"].as_str().unwrap_or("").trim().to_string();
+    let content = decode_qq_face_tags(d["content"].as_str().unwrap_or("").trim());
     let session_id = format!("qqbot:c2c:{openid}");
     let full_cfg = runtime.config().snapshot().await;
     let (msg_idx, ref_msg_idx) = parse_qq_ref_indices(d);
@@ -904,7 +904,7 @@ async fn dispatch_qq_group(
     }
 
     let full_cfg = runtime.config().snapshot().await;
-    let raw_content = d["content"].as_str().unwrap_or("").trim().to_string();
+    let raw_content = decode_qq_face_tags(d["content"].as_str().unwrap_or("").trim());
     let (msg_idx, ref_msg_idx) = parse_qq_ref_indices(d);
     let self_att_summary = summarize_raw_qq_attachments(d.get("attachments"));
     let sender_nick = d
@@ -1201,7 +1201,7 @@ async fn resolve_qq_quote(
         .and_then(Value::as_str)
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(ToString::to_string);
+        .map(decode_qq_face_tags);
     let el_sender_name = el0
         .and_then(|e| e.get("author"))
         .and_then(|a| a.get("username").or_else(|| a.get("nick")))
@@ -1499,6 +1499,97 @@ fn is_bot_mentioned(
 /// - 返回 `(cleaned_for_llm, humanized_for_ref)`
 /// - 本机器人自身标签：LLM 文本中剥离，引用索引文本中转为 `@agent_name`
 /// - 其他群成员标签：若 mentions 含昵称则在两份文本中均转为 `@昵称`
+
+/// 解码入站 QQ 表情标签（如 `<faceType=3,faceId="484",ext="eyJ0ZXh0Ijoi5q+U54ix5b+DIn0=">` -> `[表情:比爱心]`），
+/// 无 `ext` 或解码失败时回退为 `[QQ表情#<faceId>]`，畸形未闭合标签原样保留。
+fn decode_qq_face_tags(input: &str) -> String {
+    if !input.contains("<faceType=") {
+        return input.to_string();
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(start) = rest.find("<faceType=") {
+        out.push_str(&rest[..start]);
+        let after_start = &rest[start..];
+        let Some(end_rel) = after_start.find('>') else {
+            out.push_str(after_start);
+            return out;
+        };
+        if end_rel > 1024 {
+            out.push_str("<faceType=");
+            rest = &after_start["<faceType=".len()..];
+            continue;
+        }
+        let tag = &after_start[..=end_rel];
+        let inner = &after_start[1..end_rel];
+        if let Some(decoded) = parse_qq_face_tag_label(inner) {
+            out.push_str(&decoded);
+        } else {
+            out.push_str(tag);
+        }
+        rest = &after_start[end_rel + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn extract_quoted_attr<'a>(tag_inner: &'a str, attr: &str) -> Option<&'a str> {
+    let needle = format!("{attr}=\"");
+    let pos = tag_inner.find(&needle)?;
+    let val_start = &tag_inner[pos + needle.len()..];
+    let val_end = val_start.find('"')?;
+    Some(&val_start[..val_end])
+}
+
+fn decode_base64_flex(raw: &str) -> Option<Vec<u8>> {
+    let mut normalized: String = raw
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .map(|c| match c {
+            '-' => '+',
+            '_' => '/',
+            other => other,
+        })
+        .collect();
+    if normalized.is_empty() {
+        return None;
+    }
+    let rem = normalized.len() % 4;
+    if rem == 1 {
+        return None;
+    } else if rem > 0 {
+        for _ in 0..(4 - rem) {
+            normalized.push('=');
+        }
+    }
+    B64.decode(normalized.as_bytes()).ok()
+}
+
+fn parse_qq_face_tag_label(inner: &str) -> Option<String> {
+    if let Some(ext_b64) = extract_quoted_attr(inner, "ext")
+        && let Some(bytes) = decode_base64_flex(ext_b64)
+        && let Ok(text) = std::str::from_utf8(&bytes)
+        && let Ok(val) = serde_json::from_str::<Value>(text)
+        && let Some(label) = val.get("text").and_then(Value::as_str)
+    {
+        let clean = label.trim().trim_start_matches('/').trim();
+        if !clean.is_empty() {
+            return Some(format!("[表情:{clean}]"));
+        }
+    }
+    if let Some(fid) = extract_quoted_attr(inner, "faceId") {
+        let fid = fid.trim();
+        if !fid.is_empty()
+            && fid
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+        {
+            return Some(format!("[QQ表情#{fid}]"));
+        }
+    }
+    None
+}
+
 fn normalize_qq_group_content(
     content: &str,
     d: &Value,
@@ -2087,5 +2178,24 @@ mod tests {
             "30s 非静音 Opus OGG 输出应超过 64KB 管道缓冲区，实际 {} 字节",
             ogg.len()
         );
+    }
+
+    #[test]
+    fn decode_qq_face_tags_handles_base64_and_fallback() {
+        let sample = "排第一\n<faceType=3,faceId=\"484\",ext=\"eyJ0ZXh0Ijoi5q+U54ix5b+DIn0=\">";
+        assert_eq!(decode_qq_face_tags(sample), "排第一\n[表情:比爱心]");
+
+        let slash_b64 = B64.encode(r#"{"text":"/微笑"}"#);
+        let slash_no_pad = slash_b64.trim_end_matches('=');
+        let msg = format!(
+            "<@!12345> 你好<faceType=1,faceId=\"14\",ext=\"{slash_no_pad}\"> <faceType=1,faceId=\"178\">"
+        );
+        assert_eq!(
+            decode_qq_face_tags(&msg),
+            "<@!12345> 你好[表情:微笑] [QQ表情#178]"
+        );
+
+        let broken = "前文<faceType=3,broken";
+        assert_eq!(decode_qq_face_tags(broken), broken);
     }
 }
